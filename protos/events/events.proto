@@ -1,0 +1,94 @@
+syntax = "proto3";
+
+package events;
+
+option go_package = "github.com/forleha/protos/events";
+
+import "google/protobuf/timestamp.proto";
+
+// ==================== Kafka Events ====================
+// События для асинхронного взаимодействия между сервисами через Kafka
+// 
+// Топики:
+// - user_registered: отправка приветственного письма
+// - password_reset: отправка письма для сброса пароля
+
+// ==================== User Events ====================
+
+// UserRegisteredEvent - событие регистрации нового пользователя
+// Топик: user_registered
+// Producer: Auth Service
+// Consumer: Notification Service (отправляет welcome email)
+message UserRegisteredEvent {
+  // ID события (UUID) для идемпотентности
+  string event_id = 1;
+  
+  // ID пользователя (UUID)
+  string user_id = 2;
+  
+  // Email пользователя
+  string email = 3;
+  
+  // Полное имя
+  string full_name = 4;
+  
+  // Время регистрации
+  google.protobuf.Timestamp registered_at = 5;
+  
+  // Метаданные (IP, user-agent и т.д.)
+  map<string, string> metadata = 6;
+}
+
+// PasswordResetRequestedEvent - запрос на сброс пароля
+// Топик: password_reset
+// Producer: Auth Service
+// Consumer: Notification Service (отправляет email с ссылкой)
+message PasswordResetRequestedEvent {
+  // ID события (UUID)
+  string event_id = 1;
+  
+  // ID пользователя (UUID)
+  string user_id = 2;
+  
+  // Email пользователя
+  string email = 3;
+  
+  // Токен для сброса пароля
+  string reset_token = 4;
+  
+  // Время истечения токена
+  google.protobuf.Timestamp expires_at = 5;
+  
+  // Время запроса
+  google.protobuf.Timestamp requested_at = 6;
+  
+  // IP-адрес инициатора запроса
+  string ip_address = 7;
+}
+
+
+// ==================== Generic Event Wrapper ====================
+
+// EventEnvelope - обёртка для всех событий (для единообразной сериализации)
+message EventEnvelope {
+  // Тип события (полное имя protobuf сообщения)
+  string event_type = 1;
+  
+  // ID события
+  string event_id = 2;
+  
+  // Время создания события
+  google.protobuf.Timestamp created_at = 3;
+  
+  // Источник события (имя сервиса)
+  string source = 4;
+  
+  // Сериализованное тело события (protobuf bytes)
+  bytes payload = 5;
+  
+  // Версия схемы события
+  string schema_version = 6;
+  
+  // Correlation ID для трассировки
+  string correlation_id = 7;
+}

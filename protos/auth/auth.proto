@@ -1,0 +1,109 @@
+syntax = "proto3";
+
+package auth;
+
+option go_package = "github.com/forleha/protos/auth";
+
+import "google/protobuf/timestamp.proto";
+
+// ==================== Auth Service ====================
+// Сервис авторизации - управление пользователями, аутентификация, авторизация
+
+service AuthService {
+  // ValidateToken - проверка валидности токена
+  // Используется другими сервисами для валидации JWT токена
+  rpc ValidateToken(ValidateTokenRequest) returns (ValidateTokenResponse);
+  
+  // GetUserInfo - получение информации о пользователе по ID или токену
+  // Используется другими сервисами для получения данных пользователя
+  rpc GetUserInfo(GetUserInfoRequest) returns (GetUserInfoResponse);
+  
+}
+
+// ==================== Messages ====================
+
+// ---------- ValidateToken ----------
+
+message ValidateTokenRequest {
+  // JWT access token для валидации
+  string access_token = 1;
+}
+
+message ValidateTokenResponse {
+  // Валиден ли токен
+  bool valid = 1;
+  
+  // ID пользователя (если токен валиден)
+  string user_id = 2;
+  
+  // Email пользователя (если токен валиден)
+  string email = 3;
+  
+  // Время истечения токена
+  google.protobuf.Timestamp expires_at = 4;
+  
+  // Сообщение об ошибке (если токен невалиден)
+  string error_message = 5;
+}
+
+// ---------- GetUserInfo ----------
+
+message GetUserInfoRequest {
+  // ID пользователя (UUID)
+  string user_id = 1;
+  
+  // Альтернативно: токен для получения текущего пользователя
+  string access_token = 2;
+}
+
+message GetUserInfoResponse {
+  // Найден ли пользователь
+  bool found = 1;
+  
+  // Данные пользователя
+  User user = 2;
+  
+  // Сообщение об ошибке
+  string error_message = 3;
+}
+
+
+// ==================== Common Types ====================
+
+message User {
+  // Уникальный идентификатор (UUID)
+  string id = 1;
+  
+  // Email пользователя
+  string email = 2;
+  
+  // Полное имя
+  string full_name = 3;
+  
+  // Дата создания аккаунта
+  google.protobuf.Timestamp created_at = 4;
+  
+  // Дата последнего обновления
+  google.protobuf.Timestamp updated_at = 5;
+}
+
+// Session - информация о сессии пользователя
+message Session {
+  // ID сессии (UUID)
+  string id = 1;
+  
+  // ID пользователя
+  string user_id = 2;
+  
+  // Access token
+  string access_token = 3;
+  
+  // Refresh token
+  string refresh_token = 4;
+  
+  // Время истечения
+  google.protobuf.Timestamp expires_at = 5;
+  
+  // Время создания
+  google.protobuf.Timestamp created_at = 6;
+}

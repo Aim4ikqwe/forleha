@@ -1,0 +1,17 @@
+version: v2
+modules:
+  - path: protos
+    name: buf.build/forleha/protos
+
+deps:
+  - buf.build/googleapis/googleapis
+
+lint:
+  use:
+    - DEFAULT
+  except:
+    - PACKAGE_VERSION_SUFFIX
+
+breaking:
+  use:
+    - FILE
