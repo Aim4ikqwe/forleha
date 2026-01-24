@@ -18,12 +18,11 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println(config)
+	
 	postgresClient , err := postgres.NewPostgres(&config.Postgres)
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println(postgresClient)
 	jwtService := jwt.NewJWTService(config.JWT.PrivateKeyPath, config.JWT.PublicKeyPath)
 	if jwtService == nil {
 		panic("Не удалось создать JWT сервис")
