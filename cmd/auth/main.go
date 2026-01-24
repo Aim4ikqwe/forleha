@@ -1,13 +1,13 @@
 package main
 
 import (
-	"fmt"
-	auth "forleha/internal/auth/service"
-	"forleha/internal/config"
-	"forleha/internal/auth/transport"
 	"forleha/internal/auth/repository"
+	auth "forleha/internal/auth/service"
+	"forleha/internal/auth/transport"
+	"forleha/internal/config"
 	"forleha/pkg/jwt"
 	"forleha/pkg/postgres"
+	"forleha/pkg/redis"
 	"log"
 	"net/http"
 	"time"
@@ -27,13 +27,20 @@ func main() {
 	if jwtService == nil {
 		panic("Не удалось создать JWT сервис")
 	}
-	ttl, _ := time.ParseDuration(config.JWT.AccessTokenExpiration)
+	accessTokenTTL, _ := time.ParseDuration(config.JWT.AccessTokenExpiration)
+	refreshTokenTTL, _ := time.ParseDuration(config.JWT.RefreshTokenExpiration)
 	userRepo := repository.NewUserRepository(postgresClient)
-	authService := auth.NewAuthService(userRepo,userRepo, jwtService, ttl)
+	redisClient, err := redis.NewRedis(config)
+	if err != nil {
+		panic(err)
+	}
+	refreshTokenRepo := repository.NewSessionRepository(redisClient)
+	authService := auth.NewAuthService(userRepo,userRepo, jwtService, accessTokenTTL, refreshTokenTTL, refreshTokenRepo, refreshTokenRepo)
 	handler := transport.NewHandler(authService)
 	http.HandleFunc("/api/v1/register", handler.Register)
 	http.HandleFunc("/api/v1/login", handler.Login)
-
+	http.HandleFunc("/api/v1/logout", handler.Logout)
+	http.HandleFunc("/api/v1/refresh-token", handler.RefreshToken)
 	log.Printf("Server starting on %s", config.HTTPPort)
 	if err := http.ListenAndServe(":"+config.HTTPPort, nil); err != nil {
 		panic(err)
