@@ -2,10 +2,12 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"forleha/internal/auth/models"
-	"time"
 	"forleha/pkg/jwt"
+	"time"
+
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -18,8 +20,9 @@ type AuthService struct {
 	refreshTokenTTL time.Duration
 	refreshTokenProvider RefreshTokenProvider
 	refreshTokenGetter RefreshTokenGetter
+	messageSender MessageSender
 }
-func NewAuthService(userCreator UserCreator, userGetter UserGetter, tokenManager *jwt.JWTService, accessTokenTTL time.Duration, refreshTokenTTL time.Duration, refreshTokenProvider RefreshTokenProvider, refreshTokenGetter RefreshTokenGetter)  *AuthService {
+func NewAuthService(userCreator UserCreator, userGetter UserGetter, tokenManager *jwt.JWTService, accessTokenTTL time.Duration, refreshTokenTTL time.Duration, refreshTokenProvider RefreshTokenProvider, refreshTokenGetter RefreshTokenGetter, messageSender MessageSender)  *AuthService {
 	return &AuthService{
 		userCreator: userCreator,
 		userGetter:  userGetter,
@@ -28,6 +31,7 @@ func NewAuthService(userCreator UserCreator, userGetter UserGetter, tokenManager
 		refreshTokenTTL: refreshTokenTTL,
 		refreshTokenProvider: refreshTokenProvider,
 		refreshTokenGetter: refreshTokenGetter,
+		messageSender: messageSender,
 	}
 }
 type UserCreator interface {
@@ -43,7 +47,9 @@ type RefreshTokenProvider interface {
 type RefreshTokenGetter interface {
 	GetUserIdByRefreshToken(context.Context, string) (uuid.UUID, error)
 }
-
+type MessageSender interface {
+	SendMessage(topic string, message []byte) error
+}
 func (s *AuthService) Register(ctx context.Context, email string, password string, fullName string) error {
 	passwordHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
@@ -57,7 +63,19 @@ func (s *AuthService) Register(ctx context.Context, email string, password strin
 		CreatedAt:    time.Now(),
 		UpdatedAt:    time.Now(),
 	}
-	return s.userCreator.CreateUser(ctx, user)
+	if err := s.userCreator.CreateUser(ctx, user); err != nil {
+		return err
+	}
+	msg := map[string]string {
+		"user_id": user.Id.String(),
+		"email": user.Email,
+		"full_name": user.FullName,
+	}
+	msgBytes, _ := json.Marshal(msg)
+	if err := s.messageSender.SendMessage("user_registered", msgBytes); err != nil {
+		return err
+	}
+	return nil
 }
 func (s *AuthService) Login (ctx context.Context, email string, password string) (string,string, error) {
 	user, err := s.userGetter.GetUserByEmail(ctx, email)

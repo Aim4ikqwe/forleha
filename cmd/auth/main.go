@@ -6,6 +6,7 @@ import (
 	"forleha/internal/auth/transport"
 	"forleha/internal/config"
 	"forleha/pkg/jwt"
+	"forleha/pkg/kafka"
 	"forleha/pkg/postgres"
 	"forleha/pkg/redis"
 	"log"
@@ -34,8 +35,17 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	producer, err := kafka.NewProducer(config.Kafka.Brokers)
+	if err != nil {
+		panic(err)
+	}
+	defer func(){
+		if err:= producer.Close(); err != nil {
+			log.Println(err)
+		}
+	}()
 	refreshTokenRepo := repository.NewSessionRepository(redisClient)
-	authService := auth.NewAuthService(userRepo,userRepo, jwtService, accessTokenTTL, refreshTokenTTL, refreshTokenRepo, refreshTokenRepo)
+	authService := auth.NewAuthService(userRepo,userRepo, jwtService, accessTokenTTL, refreshTokenTTL, refreshTokenRepo, refreshTokenRepo, producer)
 	handler := transport.NewHandler(authService)
 	http.HandleFunc("/api/v1/register", handler.Register)
 	http.HandleFunc("/api/v1/login", handler.Login)
