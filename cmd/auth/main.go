@@ -36,6 +36,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	
 	producer, err := kafka.NewProducer(config.Kafka.Brokers)
 	if err != nil {
 		panic(err)
