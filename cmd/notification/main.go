@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -15,6 +16,7 @@ import (
 	"forleha/internal/notification/grpc/client"
 	"forleha/internal/notification/repository"
 	"forleha/internal/notification/service"
+	"forleha/internal/notification/transport"
 	"forleha/pkg/kafka"
 	"forleha/pkg/postgres"
 
@@ -41,7 +43,6 @@ func main() {
 		slog.Error("Ошибка подключения к Postgres", "error", err)
 		os.Exit(1)
 	}
-
 	consumer, err := kafka.NewConsumer(config.Kafka.Brokers)
 	if err != nil {
 		slog.Error("Ошибка создания Kafka consumer", "error", err)
@@ -85,13 +86,43 @@ func main() {
 		}
 	}()
 
-	// 5. Graceful
+	// 5. Настройка HTTP сервера
+	handler := transport.NewHandler(notservice)
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/notifications/send", handler.SendNotification)
+	mux.HandleFunc("GET /api/v1/notifications/history", handler.GetNotificationHistory)
+	mux.HandleFunc("GET /api/v1/notifications/{id}", handler.GetNotificationStatus)
+
+	httpServer := &http.Server{
+		Addr:    ":" + config.HTTPPort,
+		Handler: mux,
+	}
+
+	// Запуск HTTP сервера
+	go func() {
+		slog.Info("Запуск HTTP сервера нотификаций", "port", config.HTTPPort)
+		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			serverErrors <- err
+		}
+	}()
+
+	// 6. Graceful Shutdown
 	select {
 	case err := <-serverErrors:
 		slog.Error("Критическая ошибка сервера", "error", err)
 	case <-ctx.Done():
 		slog.Info("Получен сигнал завершения, останавливаем сервис...")
+
+		// Останавливаем HTTP
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := httpServer.Shutdown(shutdownCtx); err != nil {
+			slog.Error("Ошибка при остановке HTTP сервера", "error", err)
+		}
+
+		// Останавливаем gRPC
 		server.GracefulStop()
+
 		time.Sleep(1 * time.Second)
 		slog.Info("Сервис успешно остановлен")
 	}
