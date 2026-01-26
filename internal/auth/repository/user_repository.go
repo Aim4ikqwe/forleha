@@ -4,6 +4,7 @@ import (
 	"context"
 	"forleha/internal/auth/models"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -26,6 +27,15 @@ func (r *UserRepository) GetUserByEmail(ctx context.Context, email string) (*mod
 	query := "SELECT id, email, password_hash, full_name, created_at, updated_at FROM users WHERE email = $1"
 	user := models.User{}
 	err := r.db.QueryRow(ctx, query, email).Scan(&user.Id, &user.Email, &user.PasswordHash, &user.FullName, &user.CreatedAt, &user.UpdatedAt)
+	if err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
+func (r *UserRepository) GetUserById(ctx context.Context, id uuid.UUID) (*models.User, error) {
+	query := "SELECT id, email, password_hash, full_name, created_at, updated_at FROM users WHERE id = $1"
+	user := models.User{}
+	err := r.db.QueryRow(ctx, query, id).Scan(&user.Id, &user.Email, &user.PasswordHash, &user.FullName, &user.CreatedAt, &user.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}

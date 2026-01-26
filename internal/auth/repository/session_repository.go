@@ -34,3 +34,4 @@ func (r *SessionRepository) DeleteRefreshToken(ctx context.Context, refreshToken
 	}
 	return nil
 }
+

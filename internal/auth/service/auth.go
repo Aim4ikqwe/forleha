@@ -14,34 +14,38 @@ import (
 )
 
 type AuthService struct {
-	userCreator UserCreator
-	userGetter  UserGetter
-	tokenManager *jwt.JWTService
+	userCreator          UserCreator
+	userGetter           UserGetter
+	tokenManager         *jwt.JWTService
 	refreshTokenProvider RefreshTokenProvider
-	refreshTokenGetter RefreshTokenGetter
-	messageSender MessageSender
-	config *config.Config
+	refreshTokenGetter   RefreshTokenGetter
+	messageSender        MessageSender
+	config               *config.Config
 }
-func NewAuthService(userCreator UserCreator, userGetter UserGetter, tokenManager *jwt.JWTService, refreshTokenProvider RefreshTokenProvider, refreshTokenGetter RefreshTokenGetter, messageSender MessageSender, config *config.Config)  *AuthService {
+
+func NewAuthService(userCreator UserCreator, userGetter UserGetter, tokenManager *jwt.JWTService, refreshTokenProvider RefreshTokenProvider, refreshTokenGetter RefreshTokenGetter, messageSender MessageSender, config *config.Config) *AuthService {
 	return &AuthService{
-		userCreator: userCreator,
-		userGetter:  userGetter,
-		tokenManager: tokenManager,
+		userCreator:          userCreator,
+		userGetter:           userGetter,
+		tokenManager:         tokenManager,
 		refreshTokenProvider: refreshTokenProvider,
-		refreshTokenGetter: refreshTokenGetter,
-		messageSender: messageSender,
-		config: config,
+		refreshTokenGetter:   refreshTokenGetter,
+		messageSender:        messageSender,
+		config:               config,
 	}
 }
+
 type UserCreator interface {
 	CreateUser(context.Context, *models.User) error
 }
 type UserGetter interface {
 	GetUserByEmail(context.Context, string) (*models.User, error)
+	GetUserById(context.Context, uuid.UUID) (*models.User, error)
 }
 type RefreshTokenProvider interface {
 	SaveRefreshToken(context.Context, string, uuid.UUID, time.Duration) error
 	DeleteRefreshToken(context.Context, string) error
+
 }
 type RefreshTokenGetter interface {
 	GetUserIdByRefreshToken(context.Context, string) (uuid.UUID, error)
@@ -49,6 +53,7 @@ type RefreshTokenGetter interface {
 type MessageSender interface {
 	SendMessage(topic string, message []byte) error
 }
+
 func (s *AuthService) Register(ctx context.Context, email string, password string, fullName string) error {
 	passwordHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
@@ -65,9 +70,9 @@ func (s *AuthService) Register(ctx context.Context, email string, password strin
 	if err := s.userCreator.CreateUser(ctx, user); err != nil {
 		return err
 	}
-	msg := map[string]string {
-		"user_id": user.Id.String(),
-		"email": user.Email,
+	msg := map[string]string{
+		"user_id":   user.Id.String(),
+		"email":     user.Email,
 		"full_name": user.FullName,
 	}
 	msgBytes, _ := json.Marshal(msg)
@@ -76,7 +81,7 @@ func (s *AuthService) Register(ctx context.Context, email string, password strin
 	}
 	return nil
 }
-func (s *AuthService) Login (ctx context.Context, email string, password string) (string,string, error) {
+func (s *AuthService) Login(ctx context.Context, email string, password string) (string, string, error) {
 	user, err := s.userGetter.GetUserByEmail(ctx, email)
 	if err != nil {
 		return "", "", errors.New("Логин или пароль не совпадает")
@@ -122,7 +127,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (st
 	if err != nil {
 		return "", "", err
 	}
-	if err:= s.refreshTokenProvider.DeleteRefreshToken(ctx, refreshToken); err != nil {
+	if err := s.refreshTokenProvider.DeleteRefreshToken(ctx, refreshToken); err != nil {
 		return "", "", err
 	}
 	refreshToken = uuid.New().String()
@@ -133,8 +138,20 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (st
 	if err := s.refreshTokenProvider.SaveRefreshToken(ctx, refreshToken, userId, refreshTokenDuration); err != nil {
 		return "", "", err
 	}
-	
+
 	return token, refreshToken, nil
 }
-
-
+func (s *AuthService) ValidateToken(ctx context.Context, token string) (*models.User, time.Time, error) {
+	tokenValidate, err := s.tokenManager.ValidateToken(token)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	user, err := s.userGetter.GetUserById(ctx, tokenValidate.UserId)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	return user, tokenValidate.ExpiresAt, nil
+}
+func (s *AuthService) GetUserInfoById(ctx context.Context, userId uuid.UUID) (*models.User, error) {
+	return s.userGetter.GetUserById(ctx, userId)
+}

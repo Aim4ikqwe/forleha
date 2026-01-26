@@ -1,6 +1,7 @@
 package main
 
 import (
+	grpcserver "forleha/internal/auth/grpc"
 	"forleha/internal/auth/repository"
 	auth "forleha/internal/auth/service"
 	"forleha/internal/auth/transport"
@@ -10,8 +11,10 @@ import (
 	"forleha/pkg/postgres"
 	"forleha/pkg/redis"
 	"log"
+	"net"
 	"net/http"
-	
+
+	"google.golang.org/grpc"
 )
 
 func main() {
@@ -48,9 +51,23 @@ func main() {
 	http.HandleFunc("/api/v1/register", handler.Register)
 	http.HandleFunc("/api/v1/login", handler.Login)
 	http.HandleFunc("/api/v1/logout", handler.Logout)
-	http.HandleFunc("/api/v1/refresh-token", handler.RefreshToken)
+	http.HandleFunc("/api/v1/refresh", handler.RefreshToken)
 	log.Printf("Server starting on %s", config.HTTPPort)
-	if err := http.ListenAndServe(":"+config.HTTPPort, nil); err != nil {
+	go func(){
+		if err := http.ListenAndServe(":"+config.HTTPPort, nil); err != nil {
+			panic(err)
+		}
+	}()
+	grpcServer := grpc.NewServer()
+	authgRPCServer := grpcserver.NewServer(authService)
+	authgRPCServer.RegisterServer(grpcServer)
+	log.Printf("gRPC server starting on %s", config.GRPCPort)
+
+	grpcListener, err := net.Listen("tcp", ":"+config.GRPCPort)
+	if err != nil {
+		panic(err)
+	}
+	if err := grpcServer.Serve(grpcListener); err != nil {
 		panic(err)
 	}
 }
