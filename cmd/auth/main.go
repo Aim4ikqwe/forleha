@@ -11,7 +11,7 @@ import (
 	"forleha/pkg/redis"
 	"log"
 	"net/http"
-	"time"
+	
 )
 
 func main() {
@@ -28,8 +28,6 @@ func main() {
 	if jwtService == nil {
 		panic("Не удалось создать JWT сервис")
 	}
-	accessTokenTTL, _ := time.ParseDuration(config.JWT.AccessTokenExpiration)
-	refreshTokenTTL, _ := time.ParseDuration(config.JWT.RefreshTokenExpiration)
 	userRepo := repository.NewUserRepository(postgresClient)
 	redisClient, err := redis.NewRedis(config)
 	if err != nil {
@@ -45,7 +43,7 @@ func main() {
 		}
 	}()
 	refreshTokenRepo := repository.NewSessionRepository(redisClient)
-	authService := auth.NewAuthService(userRepo,userRepo, jwtService, accessTokenTTL, refreshTokenTTL, refreshTokenRepo, refreshTokenRepo, producer)
+	authService := auth.NewAuthService(userRepo,userRepo, jwtService, refreshTokenRepo, refreshTokenRepo, producer, config)
 	handler := transport.NewHandler(authService)
 	http.HandleFunc("/api/v1/register", handler.Register)
 	http.HandleFunc("/api/v1/login", handler.Login)

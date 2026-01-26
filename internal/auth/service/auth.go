@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"forleha/internal/auth/models"
+	"forleha/internal/config"
 	"forleha/pkg/jwt"
 	"time"
 
@@ -16,22 +17,20 @@ type AuthService struct {
 	userCreator UserCreator
 	userGetter  UserGetter
 	tokenManager *jwt.JWTService
-	accessTokenTTL time.Duration
-	refreshTokenTTL time.Duration
 	refreshTokenProvider RefreshTokenProvider
 	refreshTokenGetter RefreshTokenGetter
 	messageSender MessageSender
+	config *config.Config
 }
-func NewAuthService(userCreator UserCreator, userGetter UserGetter, tokenManager *jwt.JWTService, accessTokenTTL time.Duration, refreshTokenTTL time.Duration, refreshTokenProvider RefreshTokenProvider, refreshTokenGetter RefreshTokenGetter, messageSender MessageSender)  *AuthService {
+func NewAuthService(userCreator UserCreator, userGetter UserGetter, tokenManager *jwt.JWTService, refreshTokenProvider RefreshTokenProvider, refreshTokenGetter RefreshTokenGetter, messageSender MessageSender, config *config.Config)  *AuthService {
 	return &AuthService{
 		userCreator: userCreator,
 		userGetter:  userGetter,
 		tokenManager: tokenManager,
-		accessTokenTTL: accessTokenTTL,
-		refreshTokenTTL: refreshTokenTTL,
 		refreshTokenProvider: refreshTokenProvider,
 		refreshTokenGetter: refreshTokenGetter,
 		messageSender: messageSender,
+		config: config,
 	}
 }
 type UserCreator interface {
@@ -72,8 +71,8 @@ func (s *AuthService) Register(ctx context.Context, email string, password strin
 		"full_name": user.FullName,
 	}
 	msgBytes, _ := json.Marshal(msg)
-	if err := s.messageSender.SendMessage("user_registered", msgBytes); err != nil {
-		return err
+	if err := s.messageSender.SendMessage(s.config.Kafka.TopicRegister, msgBytes); err != nil {
+		return nil
 	}
 	return nil
 }
@@ -87,10 +86,18 @@ func (s *AuthService) Login (ctx context.Context, email string, password string)
 		return "", "", errors.New("Логин или пароль не совпадает")
 	}
 	refreshToken := uuid.New()
-	if err := s.refreshTokenProvider.SaveRefreshToken(ctx, refreshToken.String(), user.Id, s.refreshTokenTTL); err != nil {
+	refreshTokenDuration, err := time.ParseDuration(s.config.JWT.RefreshTokenExpiration)
+	if err != nil {
 		return "", "", err
 	}
-	token, err := s.tokenManager.GenerateToken(user.Id, s.accessTokenTTL)
+	if err := s.refreshTokenProvider.SaveRefreshToken(ctx, refreshToken.String(), user.Id, refreshTokenDuration); err != nil {
+		return "", "", err
+	}
+	accessTokenDuration, err := time.ParseDuration(s.config.JWT.AccessTokenExpiration)
+	if err != nil {
+		return "", "", err
+	}
+	token, err := s.tokenManager.GenerateToken(user.Id, accessTokenDuration)
 	if err != nil {
 		return "", "", err
 	}
@@ -107,7 +114,11 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (st
 	if err != nil {
 		return "", "", err
 	}
-	token, err := s.tokenManager.GenerateToken(userId, s.accessTokenTTL)
+	accessTokenDuration, err := time.ParseDuration(s.config.JWT.AccessTokenExpiration)
+	if err != nil {
+		return "", "", err
+	}
+	token, err := s.tokenManager.GenerateToken(userId, accessTokenDuration)
 	if err != nil {
 		return "", "", err
 	}
@@ -115,7 +126,11 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (st
 		return "", "", err
 	}
 	refreshToken = uuid.New().String()
-	if err := s.refreshTokenProvider.SaveRefreshToken(ctx, refreshToken, userId, s.refreshTokenTTL); err != nil {
+	refreshTokenDuration, err := time.ParseDuration(s.config.JWT.RefreshTokenExpiration)
+	if err != nil {
+		return "", "", err
+	}
+	if err := s.refreshTokenProvider.SaveRefreshToken(ctx, refreshToken, userId, refreshTokenDuration); err != nil {
 		return "", "", err
 	}
 	
