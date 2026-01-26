@@ -11,6 +11,7 @@ import (
 type Config struct {
 	HTTPPort string
 	GRPCPort string
+	AuthServiceAddr string
 	Postgres PostgresConfig
 	Redis    RedisConfig
 	Kafka    KafkaConfig
@@ -53,6 +54,7 @@ func LoadConfig() (*Config, error) {
 
 	KafkaBrokersStr := os.Getenv("KAFKA_BROKERS")
 	KafkaBrokers := strings.Split(KafkaBrokersStr, ",")
+	AuthServiceAddr := os.Getenv("AUTH_SERVICE_ADDR")
 	KafkaTopicRegister := os.Getenv("KAFKA_TOPIC_REGISTER")
 	KafkaTopicPasswordReset := os.Getenv("KAFKA_TOPIC_PASSWORD_RESET")
 	JWTPrivateKeyPath := os.Getenv("JWT_PRIVATE_KEY_PATH")
@@ -62,6 +64,7 @@ func LoadConfig() (*Config, error) {
 	return &Config{
 		HTTPPort: HTTPPort,
 		GRPCPort: GRPCPort,
+		AuthServiceAddr: AuthServiceAddr,
 		Postgres: PostgresConfig{
 			DSN: PostgresDSN,
 		},

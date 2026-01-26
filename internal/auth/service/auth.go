@@ -9,6 +9,8 @@ import (
 	"forleha/pkg/jwt"
 	"time"
 
+	"net/mail"
+
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -45,7 +47,6 @@ type UserGetter interface {
 type RefreshTokenProvider interface {
 	SaveRefreshToken(context.Context, string, uuid.UUID, time.Duration) error
 	DeleteRefreshToken(context.Context, string) error
-
 }
 type RefreshTokenGetter interface {
 	GetUserIdByRefreshToken(context.Context, string) (uuid.UUID, error)
@@ -55,6 +56,15 @@ type MessageSender interface {
 }
 
 func (s *AuthService) Register(ctx context.Context, email string, password string, fullName string) error {
+
+	if _, err := mail.ParseAddress(email); err != nil {
+		return errors.New("некорректный формат email")
+	}
+
+	if len(password) < 8 {
+		return errors.New("пароль должен быть не менее 8 символов")
+	}
+
 	passwordHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return err

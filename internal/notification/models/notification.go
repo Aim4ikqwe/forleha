@@ -7,8 +7,8 @@ import (
 )
 
 type Notification struct {
-	Id        uuid.UUID
-	UserId    uuid.UUID
+	ID        uuid.UUID
+	UserID    uuid.UUID
 	Type      string
 	Subject   string
 	Body      string

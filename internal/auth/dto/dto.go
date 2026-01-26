@@ -16,4 +16,7 @@ type LogoutRequest struct {
 type RefreshTokenRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }
+type GetUserInfoByIdRequest struct {
+	UserId string `json:"user_id"`
+}
 
