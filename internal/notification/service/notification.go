@@ -67,3 +67,19 @@ func (n *NotificationService) GetNotificationHistory(ctx context.Context, userID
 func (n *NotificationService) GetNotificationStatus(ctx context.Context, notificationID uuid.UUID) (*models.Notification, error){
 	return n.notification.GetNotificationStatus(ctx, notificationID)
 }
+func (n *NotificationService) SendPasswordResetEmail(ctx context.Context, userID uuid.UUID, email, fullName string, resetToken string) error{
+	sub := "Сброс пароля"
+	body := fmt.Sprintf("Привет, %s! Ваш токен: %s", fullName, resetToken)
+	now := time.Now()
+	notification := models.Notification{
+		ID:        uuid.New(),
+		UserID:    userID,
+		Type:      "email",
+		Subject:   sub,
+		Body:      body,
+		Status:    "sent",
+		SentAt:    now,
+		CreatedAt: now,
+	}
+	return n.notification.Create(ctx, &notification)
+}

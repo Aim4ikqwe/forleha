@@ -22,6 +22,8 @@ type AuthService interface {
 	RefreshToken(ctx context.Context, refreshToken string) (string, string, error)
 	ValidateToken(ctx context.Context, token string) (*models.User, time.Time, error)
 	GetUserInfoById(ctx context.Context, userId uuid.UUID) (*models.User, error)
+	RequestPasswordReset(ctx context.Context, email string) error
+	ConfirmPasswordReset(ctx context.Context, token string, newPassword string) error
 }
 
 func NewHandler(authService AuthService) *Handler {
@@ -125,3 +127,30 @@ func (h *Handler) GetUserInfoById(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(user)
 }
+func (h *Handler) RequestPasswordReset(w http.ResponseWriter, r *http.Request) {
+	var req dto.RequestPassworReset
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Неверный запрос", http.StatusBadRequest)
+		return
+	}
+	if err := h.authService.RequestPasswordReset(r.Context(), req.Email); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+
+}
+func (h *Handler) PasswordReset (w http.ResponseWriter, r *http.Request){
+	var req dto.ConfirmPasswordReset
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Неверный запрос", http.StatusBadRequest)
+		return
+	}
+	if err := h.authService.ConfirmPasswordReset(r.Context(), req.Token, req.NewPassword); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+
+}
+

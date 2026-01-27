@@ -19,4 +19,10 @@ type RefreshTokenRequest struct {
 type GetUserInfoByIdRequest struct {
 	UserId string `json:"user_id"`
 }
-
+type RequestPassworReset struct {
+	Email string `json:"email"`
+}
+type ConfirmPasswordReset struct {
+	Token string `json:"token"`
+	NewPassword string `json:"new_password"`
+}

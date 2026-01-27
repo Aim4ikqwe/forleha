@@ -41,3 +41,11 @@ func (r *UserRepository) GetUserById(ctx context.Context, id uuid.UUID) (*models
 	}
 	return &user, nil
 }
+func (r *UserRepository) UpdatePassword(ctx context.Context, id uuid.UUID, password string) error {
+	query := "UPDATE users SET password_hash = $2 WHERE id = $1"
+	_, err := r.db.Exec(ctx, query, id, password)
+	if err != nil {
+		return err
+	}
+	return nil
+}

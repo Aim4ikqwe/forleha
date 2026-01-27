@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"forleha/internal/auth/models"
 	"forleha/internal/config"
 	"forleha/pkg/jwt"
@@ -22,10 +23,11 @@ type AuthService struct {
 	refreshTokenProvider RefreshTokenProvider
 	refreshTokenGetter   RefreshTokenGetter
 	messageSender        MessageSender
+	passwordUpdater      PasswordUpdater
 	config               *config.Config
 }
 
-func NewAuthService(userCreator UserCreator, userGetter UserGetter, tokenManager *jwt.JWTService, refreshTokenProvider RefreshTokenProvider, refreshTokenGetter RefreshTokenGetter, messageSender MessageSender, config *config.Config) *AuthService {
+func NewAuthService(userCreator UserCreator, userGetter UserGetter, tokenManager *jwt.JWTService, refreshTokenProvider RefreshTokenProvider, refreshTokenGetter RefreshTokenGetter, messageSender MessageSender, passwordUpdater PasswordUpdater, config *config.Config) *AuthService {
 	return &AuthService{
 		userCreator:          userCreator,
 		userGetter:           userGetter,
@@ -34,6 +36,7 @@ func NewAuthService(userCreator UserCreator, userGetter UserGetter, tokenManager
 		refreshTokenGetter:   refreshTokenGetter,
 		messageSender:        messageSender,
 		config:               config,
+		passwordUpdater: passwordUpdater,
 	}
 }
 
@@ -53,6 +56,9 @@ type RefreshTokenGetter interface {
 }
 type MessageSender interface {
 	SendMessage(topic string, message []byte) error
+}
+type PasswordUpdater interface {
+	UpdatePassword(ctx context.Context, userID uuid.UUID, passwordHash string) error
 }
 
 func (s *AuthService) Register(ctx context.Context, email string, password string, fullName string) error {
@@ -87,7 +93,7 @@ func (s *AuthService) Register(ctx context.Context, email string, password strin
 	}
 	msgBytes, _ := json.Marshal(msg)
 	if err := s.messageSender.SendMessage(s.config.Kafka.TopicRegister, msgBytes); err != nil {
-		return nil
+		return fmt.Errorf("Ошибка в отправке сообщения: %w", err)
 	}
 	return nil
 }
@@ -164,4 +170,42 @@ func (s *AuthService) ValidateToken(ctx context.Context, token string) (*models.
 }
 func (s *AuthService) GetUserInfoById(ctx context.Context, userId uuid.UUID) (*models.User, error) {
 	return s.userGetter.GetUserById(ctx, userId)
+}
+func (s *AuthService) RequestPasswordReset(ctx context.Context, email string) error {
+	user, err := s.userGetter.GetUserByEmail(ctx, email)
+	if err != nil {
+		return nil
+	}
+	resetToken := uuid.New().String()
+	if err := s.refreshTokenProvider.SaveRefreshToken(ctx, resetToken, user.Id, time.Minute*15); err != nil {
+		return err
+	}
+	msg := map[string]string{
+		"user_id":   user.Id.String(),
+		"email":     user.Email,
+		"full_name": user.FullName,
+		"reset_token": resetToken,
+	}
+	msgBytes, _ := json.Marshal(msg)
+	if err := s.messageSender.SendMessage(s.config.Kafka.TopicPasswordReset, msgBytes); err != nil {
+		return fmt.Errorf("Ошибка в отправке сообщения: %w", err)
+	}
+	return nil
+}
+func (s *AuthService) ConfirmPasswordReset(ctx context.Context, token string, newPassword string) error {
+	userId, err := s.refreshTokenGetter.GetUserIdByRefreshToken(ctx, token)
+	if err != nil {
+		return err
+	}
+	passwordHash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	if err := s.passwordUpdater.UpdatePassword(ctx, userId, string(passwordHash)); err != nil {
+		return err
+	}
+	if err := s.refreshTokenProvider.DeleteRefreshToken(ctx, token); err != nil {
+		return err
+	}
+	return nil
 }

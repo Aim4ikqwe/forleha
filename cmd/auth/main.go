@@ -63,7 +63,7 @@ func main() {
 	}
 
 	refreshTokenRepo := repository.NewSessionRepository(redisClient)
-	authService := auth.NewAuthService(userRepo, userRepo, jwtService, refreshTokenRepo, refreshTokenRepo, producer, config)
+	authService := auth.NewAuthService(userRepo, userRepo, jwtService, refreshTokenRepo, refreshTokenRepo, producer, userRepo, config)
 
 	// 5. Настройка HTTP
 	handler := transport.NewHandler(authService)
@@ -73,6 +73,8 @@ func main() {
 	mux.HandleFunc("POST /api/v1/logout", handler.Logout)
 	mux.HandleFunc("POST /api/v1/refresh", handler.RefreshToken)
 	mux.HandleFunc("GET /api/v1/profile", handler.GetProfile)
+	mux.HandleFunc("POST /api/v1/request-password-reset", handler.RequestPasswordReset)
+	mux.HandleFunc("POST /api/v1/confirm-password-reset", handler.PasswordReset)
 
 	httpServer := &http.Server{
 		Addr:    ":" + config.HTTPPort,

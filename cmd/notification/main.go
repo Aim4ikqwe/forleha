@@ -81,7 +81,7 @@ func main() {
 	handlerKafka := events.NewConsumerHandler(notservice)
 	go func() {
 		slog.Info("Запуск Kafka consumer", "topic", config.Kafka.TopicRegister)
-		if err := consumer.Start(ctx, []string{config.Kafka.TopicRegister}, handlerKafka); err != nil {
+		if err := consumer.Start(ctx, []string{config.Kafka.TopicRegister, config.Kafka.TopicPasswordReset}, handlerKafka); err != nil {
 			slog.Error("Ошибка Kafka consumer", "error", err)
 		}
 	}()

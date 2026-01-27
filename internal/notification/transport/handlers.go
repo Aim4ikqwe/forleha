@@ -3,6 +3,7 @@ package transport
 import (
 	"context"
 	"encoding/json"
+	"forleha/internal/notification/dto"
 	"forleha/internal/notification/models"
 	"net/http"
 	"strconv"
@@ -26,12 +27,7 @@ func NewHandler(notificationService NotificationService) *Handler {
 
 // SendNotification - POST /api/v1/notifications/send
 func (h *Handler) SendNotification(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		UserID  uuid.UUID `json:"user_id"`
-		Type    string    `json:"type"`
-		Subject string    `json:"subject"`
-		Body    string    `json:"body"`
-	}
+	var req dto.NotificationParams
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)

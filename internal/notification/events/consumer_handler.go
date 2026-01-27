@@ -18,6 +18,7 @@ func NewConsumerHandler(sender Senderer) *ConsumerHandler {
 }
 type Senderer interface{
 	SendWelcomeEmail(ctx context.Context, userID uuid.UUID, email, fullName string) error
+	SendPasswordResetEmail(ctx context.Context, userID uuid.UUID, email, fullName string, resetToken string) error
 }
 func (h *ConsumerHandler) Setup(session sarama.ConsumerGroupSession) error {
 	return nil
@@ -38,9 +39,17 @@ func (h *ConsumerHandler) ConsumeClaim(session sarama.ConsumerGroupSession, clai
 			log.Println(err)
 			continue
 		}
-		if err := h.sender.SendWelcomeEmail(context.Background(), userId, params.Email, params.FullName); err != nil {
-			log.Println(err)
-			continue
+		if msg.Topic == "password_reset" {
+			if err := h.sender.SendPasswordResetEmail(context.Background(), userId, params.Email, params.FullName, params.ResetToken); err != nil {
+				log.Println(err)
+				continue
+			}
+		}
+		if msg.Topic == "user_registered" {
+			if err := h.sender.SendWelcomeEmail(context.Background(), userId, params.Email, params.FullName); err != nil {
+				log.Println(err)
+				continue
+			}
 		}
 		session.MarkMessage(msg, "")
 	}
