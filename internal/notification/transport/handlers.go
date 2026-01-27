@@ -19,6 +19,7 @@ type NotificationService interface {
 	SendGenericNotification(ctx context.Context, userID uuid.UUID, typee string, subject string, body string) error
 	GetNotificationHistory(ctx context.Context, userID uuid.UUID, limit int32, offset int32) (notifications []models.Notification, totalCount int32, err error)
 	GetNotificationStatus(ctx context.Context, notificationID uuid.UUID) (*models.Notification, error)
+	ValidateToken(ctx context.Context, token string) (uuid.UUID, error)
 }
 
 func NewHandler(notificationService NotificationService) *Handler {

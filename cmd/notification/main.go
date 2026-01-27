@@ -55,8 +55,12 @@ func main() {
 		slog.Error("Ошибка создания клиента сервиса авторизации", "error", err)
 		os.Exit(1)
 	}
-
-	notservice := service.NewNotificationService(repo, authClient)
+	providers := map[string]service.NotificationProvider{
+		"email": service.NewEmailProvider(),
+		"push":  service.NewPushProvider(),
+		"sms":   service.NewSmsProvider(),
+	}
+	notservice := service.NewNotificationService(repo, authClient, providers)
 
 	// 3. gRPC сервер
 	server := grpc.NewServer()
@@ -89,8 +93,9 @@ func main() {
 	// 5. Настройка HTTP сервера
 	handler := transport.NewHandler(notservice)
 	mux := http.NewServeMux()
+
 	mux.HandleFunc("POST /api/v1/notifications/send", handler.SendNotification)
-	mux.HandleFunc("GET /api/v1/notifications/history", handler.GetNotificationHistory)
+	mux.Handle("GET /api/v1/notifications/history", handler.AuthMiddleware(http.HandlerFunc(handler.GetNotificationHistory)))
 	mux.HandleFunc("GET /api/v1/notifications/{id}", handler.GetNotificationStatus)
 
 	httpServer := &http.Server{

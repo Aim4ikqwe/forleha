@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"forleha/internal/notification/models"
 	"log"
@@ -12,20 +13,28 @@ import (
 
 type NotificationService struct {
 	notification NotificationRepository
-	authClient AuthClient
+	authClient   AuthClient
+	providers map[string]NotificationProvider
 }
+
 type NotificationRepository interface {
-	Create(ctx context.Context,notification *models.Notification) error
+	Create(ctx context.Context, notification *models.Notification) error
 	GetNotificationHistory(ctx context.Context, userID uuid.UUID, limit int32, offset int32) (notifications []models.Notification, totalCount int32, err error)
 	GetNotificationStatus(ctx context.Context, notificationID uuid.UUID) (*models.Notification, error)
 }
-type AuthClient interface{
+
+type AuthClient interface {
 	GetUserInfo(ctx context.Context, userID uuid.UUID) (email string, fullName string, err error)
+	ValidateToken(ctx context.Context, token string) (uuid.UUID, error)
 }
-func NewNotificationService(notification NotificationRepository, authClient AuthClient) *NotificationService {
-	return &NotificationService{notification: notification, authClient: authClient}
+type NotificationProvider interface {
+	Send(ctx context.Context, to string, sub string, body string) error
 }
-func (n *NotificationService) SendWelcomeEmail(ctx context.Context, userID uuid.UUID, email, fullName string) error{
+func NewNotificationService(notification NotificationRepository, authClient AuthClient, providers map[string]NotificationProvider) *NotificationService {
+	return &NotificationService{notification: notification, authClient: authClient, providers: providers}
+}
+
+func (n *NotificationService) SendWelcomeEmail(ctx context.Context, userID uuid.UUID, email, fullName string) error {
 	sub := "Добро пожаловать в наш сервис"
 	body := fmt.Sprintf("Привет, %s! Спасибо за регистрацию.", fullName)
 	log.Printf(" SENDING EMAIL to %s: %s\n", email, sub)
@@ -42,7 +51,8 @@ func (n *NotificationService) SendWelcomeEmail(ctx context.Context, userID uuid.
 	}
 	return n.notification.Create(ctx, &notification)
 }
-func (n *NotificationService) SendGenericNotification(ctx context.Context, userID uuid.UUID, typee string, subject string, body string) error{
+
+func (n *NotificationService) SendGenericNotification(ctx context.Context, userID uuid.UUID, typee string, subject string, body string) error {
 	email, _, err := n.authClient.GetUserInfo(ctx, userID)
 	if err != nil {
 		return err
@@ -61,13 +71,20 @@ func (n *NotificationService) SendGenericNotification(ctx context.Context, userI
 	}
 	return n.notification.Create(ctx, &notification)
 }
-func (n *NotificationService) GetNotificationHistory(ctx context.Context, userID uuid.UUID, limit int32, offset int32) (notifications []models.Notification, totalCount int32, err error){
+
+func (n *NotificationService) GetNotificationHistory(ctx context.Context, userID uuid.UUID, limit int32, offset int32) (notifications []models.Notification, totalCount int32, err error) {
 	return n.notification.GetNotificationHistory(ctx, userID, limit, offset)
 }
-func (n *NotificationService) GetNotificationStatus(ctx context.Context, notificationID uuid.UUID) (*models.Notification, error){
+
+func (n *NotificationService) GetNotificationStatus(ctx context.Context, notificationID uuid.UUID) (*models.Notification, error) {
 	return n.notification.GetNotificationStatus(ctx, notificationID)
 }
-func (n *NotificationService) SendPasswordResetEmail(ctx context.Context, userID uuid.UUID, email, fullName string, resetToken string) error{
+
+func (n *NotificationService) ValidateToken(ctx context.Context, token string) (uuid.UUID, error) {
+	return n.authClient.ValidateToken(ctx, token)
+}
+
+func (n *NotificationService) SendPasswordResetEmail(ctx context.Context, userID uuid.UUID, email, fullName string, resetToken string) error {
 	sub := "Сброс пароля"
 	body := fmt.Sprintf("Привет, %s! Ваш токен: %s", fullName, resetToken)
 	now := time.Now()
@@ -82,4 +99,11 @@ func (n *NotificationService) SendPasswordResetEmail(ctx context.Context, userID
 		CreatedAt: now,
 	}
 	return n.notification.Create(ctx, &notification)
+}
+func (n *NotificationService) send(ctx context.Context, typee string, to string, sub string, body string) error {
+	provider, ok := n.providers[typee]
+	if !ok {
+		return errors.New("provider not found")
+	}
+	return provider.Send(ctx, to, sub, body)
 }

@@ -31,3 +31,16 @@ func (c *AuthClient) GetUserInfo(ctx context.Context, userId uuid.UUID )(email s
 	}
 	return resp.User.GetEmail(), resp.User.GetFullName(), nil
 }
+func (c *AuthClient) ValidateToken(ctx context.Context, token string)(uuid.UUID, error){
+	ctx, cancel := context.WithTimeout(ctx,5* time.Second)
+	defer cancel()
+	resp, err := c.client.ValidateToken(ctx, &pb.ValidateTokenRequest{AccessToken: token})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	userId, err := uuid.Parse(resp.UserId)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return userId, nil
+}
