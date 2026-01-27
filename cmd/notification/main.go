@@ -56,9 +56,14 @@ func main() {
 		os.Exit(1)
 	}
 	providers := map[string]service.NotificationProvider{
-		"email": service.NewEmailProvider(),
-		"push":  service.NewPushProvider(),
-		"sms":   service.NewSmsProvider(),
+		"email": service.NewEmailProvider(
+			config.Notification.SmtpHost,
+			config.Notification.SmtpPort,
+			config.Notification.SmtpUser,
+			config.Notification.SmtpPass,
+		),
+		"push": service.NewPushProvider(config.Notification.FcmServerKey),
+		"sms":  service.NewSmsProvider(config.Notification.SmsApiKey, config.Notification.SmsApiUrl),
 	}
 	notservice := service.NewNotificationService(repo, authClient, providers)
 

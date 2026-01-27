@@ -9,27 +9,32 @@ import (
 )
 
 type Config struct {
-	HTTPPort string
-	GRPCPort string
+	HTTPPort        string
+	GRPCPort        string
 	AuthServiceAddr string
-	Postgres PostgresConfig
-	Redis    RedisConfig
-	Kafka    KafkaConfig
-	JWT      JWTConfig
+	Postgres        PostgresConfig
+	Redis           RedisConfig
+	Kafka           KafkaConfig
+	JWT             JWTConfig
+	Notification    NotificationConfig
 }
+
 type PostgresConfig struct {
 	DSN string
 }
+
 type RedisConfig struct {
 	Addr     string
 	Password string
 	DB       int
 }
+
 type KafkaConfig struct {
 	Brokers            []string
 	TopicRegister      string
 	TopicPasswordReset string
 }
+
 type JWTConfig struct {
 	PrivateKeyPath         string
 	PublicKeyPath          string
@@ -37,33 +42,55 @@ type JWTConfig struct {
 	RefreshTokenExpiration string
 }
 
+type NotificationConfig struct {
+	SmtpHost     string
+	SmtpPort     int
+	SmtpUser     string
+	SmtpPass     string
+	SmsApiKey    string
+	SmsApiUrl    string
+	FcmServerKey string
+}
+
 func LoadConfig() (*Config, error) {
 	if err := godotenv.Load(); err != nil {
-		return nil, err
+		// Не возвращаем ошибку, так как переменные могут быть в окружении (Docker)
 	}
+
 	HTTPPort := os.Getenv("HTTP_PORT")
 	GRPCPort := os.Getenv("GRPC_PORT")
+	AuthServiceAddr := os.Getenv("AUTH_SERVICE_ADDR")
+
 	PostgresDSN := os.Getenv("POSTGRES_DSN")
+
 	RedisAddr := os.Getenv("REDIS_ADDR")
 	RedisPassword := os.Getenv("REDIS_PASSWORD")
 	RedisDBStr := os.Getenv("REDIS_DB")
-	RedisDB, err := strconv.Atoi(RedisDBStr)
-	if err != nil {
-		RedisDB = 0
-	}
+	RedisDB, _ := strconv.Atoi(RedisDBStr)
 
 	KafkaBrokersStr := os.Getenv("KAFKA_BROKERS")
 	KafkaBrokers := strings.Split(KafkaBrokersStr, ",")
-	AuthServiceAddr := os.Getenv("AUTH_SERVICE_ADDR")
 	KafkaTopicRegister := os.Getenv("KAFKA_TOPIC_REGISTER")
 	KafkaTopicPasswordReset := os.Getenv("KAFKA_TOPIC_PASSWORD_RESET")
+
 	JWTPrivateKeyPath := os.Getenv("JWT_PRIVATE_KEY_PATH")
 	JWTPublicKeyPath := os.Getenv("JWT_PUBLIC_KEY_PATH")
 	AccessTokenExpiration := os.Getenv("ACCESS_TOKEN_EXPIRATION")
 	RefreshTokenExpiration := os.Getenv("REFRESH_TOKEN_EXPIRATION")
+
+	// Notification Config
+	SmtpHost := os.Getenv("SMTP_HOST")
+	SmtpPortStr := os.Getenv("SMTP_PORT")
+	SmtpPort, _ := strconv.Atoi(SmtpPortStr)
+	SmtpUser := os.Getenv("SMTP_USER")
+	SmtpPass := os.Getenv("SMTP_PASS")
+	SmsApiKey := os.Getenv("SMS_API_KEY")
+	SmsApiUrl := os.Getenv("SMS_API_URL")
+	FcmServerKey := os.Getenv("FCM_SERVER_KEY")
+
 	return &Config{
-		HTTPPort: HTTPPort,
-		GRPCPort: GRPCPort,
+		HTTPPort:        HTTPPort,
+		GRPCPort:        GRPCPort,
 		AuthServiceAddr: AuthServiceAddr,
 		Postgres: PostgresConfig{
 			DSN: PostgresDSN,
@@ -83,6 +110,15 @@ func LoadConfig() (*Config, error) {
 			PublicKeyPath:          JWTPublicKeyPath,
 			AccessTokenExpiration:  AccessTokenExpiration,
 			RefreshTokenExpiration: RefreshTokenExpiration,
+		},
+		Notification: NotificationConfig{
+			SmtpHost:     SmtpHost,
+			SmtpPort:     SmtpPort,
+			SmtpUser:     SmtpUser,
+			SmtpPass:     SmtpPass,
+			SmsApiKey:    SmsApiKey,
+			SmsApiUrl:    SmsApiUrl,
+			FcmServerKey: FcmServerKey,
 		},
 	}, nil
 }

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"forleha/internal/notification/models"
-	"log"
+	
 	"time"
 
 	"github.com/google/uuid"
@@ -37,7 +37,9 @@ func NewNotificationService(notification NotificationRepository, authClient Auth
 func (n *NotificationService) SendWelcomeEmail(ctx context.Context, userID uuid.UUID, email, fullName string) error {
 	sub := "Добро пожаловать в наш сервис"
 	body := fmt.Sprintf("Привет, %s! Спасибо за регистрацию.", fullName)
-	log.Printf(" SENDING EMAIL to %s: %s\n", email, sub)
+	if err := n.send(ctx, "email", email, sub, body); err != nil {
+		return err
+	}
 	now := time.Now()
 	notification := models.Notification{
 		ID:        uuid.New(),
@@ -57,7 +59,10 @@ func (n *NotificationService) SendGenericNotification(ctx context.Context, userI
 	if err != nil {
 		return err
 	}
-	log.Printf(" SENDING EMAIL to %s: %s\n", email, subject)
+	err = n.send(ctx, typee, email, subject, body)
+	if err != nil {
+		return err
+	}
 	now := time.Now()
 	notification := models.Notification{
 		ID:        uuid.New(),
@@ -87,6 +92,10 @@ func (n *NotificationService) ValidateToken(ctx context.Context, token string) (
 func (n *NotificationService) SendPasswordResetEmail(ctx context.Context, userID uuid.UUID, email, fullName string, resetToken string) error {
 	sub := "Сброс пароля"
 	body := fmt.Sprintf("Привет, %s! Ваш токен: %s", fullName, resetToken)
+	err := n.send(ctx, "email", email, sub, body)
+	if err != nil {
+		return err
+	}
 	now := time.Now()
 	notification := models.Notification{
 		ID:        uuid.New(),
