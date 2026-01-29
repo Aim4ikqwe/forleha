@@ -2,6 +2,7 @@ package grpcserver
 
 import (
 	"context"
+	"forleha/internal/notification/grpc/client"
 	"forleha/internal/notification/models"
 	pb "forleha/pkg/gen/notification"
 
@@ -14,6 +15,7 @@ type Server struct {
 	notificationService NotificationSender
 	notificationGetter  NotificationGetter
 	pb.UnimplementedNotificationServiceServer
+	authClient client.AuthClient
 }
 
 type NotificationSender interface {
@@ -41,7 +43,14 @@ func (s *Server) SendNotification(ctx context.Context, req *pb.SendNotificationR
 			ErrorMessage: "Неверный формат UUID",
 		}, nil
 	}
-	if err := s.notificationService.SendWelcomeEmail(ctx, uid, "", ""); err != nil { // TODO заменить на реальные данные
+	email, fullName, err := s.authClient.GetUserInfo(ctx, uid)
+	if err != nil {
+		return &pb.SendNotificationResponse{
+			Success:      false,
+			ErrorMessage: err.Error(),
+		}, nil
+	}
+	if err := s.notificationService.SendWelcomeEmail(ctx, uid, email, fullName); err != nil { 
 		return &pb.SendNotificationResponse{
 			Success:      false,
 			ErrorMessage: err.Error(),

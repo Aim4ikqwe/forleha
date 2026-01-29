@@ -24,7 +24,6 @@ import (
 )
 
 func main() {
-	// 1. Логгер
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
@@ -34,7 +33,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 2. Ресурсы
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -68,7 +66,6 @@ func main() {
 	}
 	notservice := service.NewNotificationService(repo, authClient, providers, logger)
 
-	// 3. gRPC сервер
 	server := grpc.NewServer()
 	notifServer := grpcserver.NewServer(notservice, notservice)
 	notifServer.RegisterServer(server)
@@ -87,7 +84,6 @@ func main() {
 		}
 	}()
 
-	// 4. Kafka Consumer
 	handlerKafka := events.NewConsumerHandler(notservice)
 	go func() {
 		slog.Info("Запуск Kafka consumer", "topic", config.Kafka.TopicRegister)
@@ -96,7 +92,6 @@ func main() {
 		}
 	}()
 
-	// 5. Настройка HTTP сервера
 	handler := transport.NewHandler(notservice)
 	mux := http.NewServeMux()
 
@@ -111,7 +106,6 @@ func main() {
 		Handler: mux,
 	}
 
-	// Запуск HTTP сервера
 	go func() {
 		slog.Info("Запуск HTTP сервера нотификаций", "port", config.NotificationHTTPPort)
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -119,21 +113,18 @@ func main() {
 		}
 	}()
 
-	// 6. Graceful Shutdown
 	select {
 	case err := <-serverErrors:
 		slog.Error("Критическая ошибка сервера", "error", err)
 	case <-ctx.Done():
 		slog.Info("Получен сигнал завершения, останавливаем сервис...")
 
-		// Останавливаем HTTP
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := httpServer.Shutdown(shutdownCtx); err != nil {
 			slog.Error("Ошибка при остановке HTTP сервера", "error", err)
 		}
 
-		// Останавливаем gRPC
 		server.GracefulStop()
 
 		time.Sleep(1 * time.Second)

@@ -23,7 +23,6 @@ import (
 )
 
 func main() {
-	// 1. Инициализация логгера
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
@@ -33,7 +32,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 2. Подключение к БД
 	postgresClient, err := postgres.NewPostgres(&config.Postgres)
 	if err != nil {
 		slog.Error("Ошибка подключения к PostgreSQL", "error", err)
@@ -48,14 +46,12 @@ func main() {
 
 	userRepo := repository.NewUserRepository(postgresClient)
 
-	// 3. Redis
 	redisClient, err := redis.NewRedis(config)
 	if err != nil {
 		slog.Error("Ошибка подключения к Redis", "error", err)
 		os.Exit(1)
 	}
 
-	// 4. Kafka Producer
 	producer, err := kafka.NewProducer(config.Kafka.Brokers)
 	if err != nil {
 		slog.Error("Ошибка создания Kafka producer", "error", err)
@@ -65,7 +61,6 @@ func main() {
 	refreshTokenRepo := repository.NewSessionRepository(redisClient)
 	authService := auth.NewAuthService(userRepo, userRepo, jwtService, refreshTokenRepo, refreshTokenRepo, producer, userRepo, config, logger, userRepo)
 
-	// 5. Настройка HTTP
 	handler := transport.NewHandler(authService)
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/register", handler.Register)
@@ -83,14 +78,12 @@ func main() {
 		Handler: mux,
 	}
 
-	// 6. gRPC
 	grpcServer := grpc.NewServer()
 	authgRPCServer := grpcserver.NewServer(authService)
 	authgRPCServer.RegisterServer(grpcServer)
 
 	serverErrors := make(chan error, 1)
 
-	// Запуск HTTP сервера
 	go func() {
 		slog.Info("Запуск HTTP сервера", "port", config.HTTPPort)
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -98,7 +91,6 @@ func main() {
 		}
 	}()
 
-	// Запуск gRPC сервера
 	go func() {
 		grpcListener, err := net.Listen("tcp", ":"+config.GRPCPort)
 		if err != nil {
@@ -111,7 +103,6 @@ func main() {
 		}
 	}()
 
-	// 7. Graceful Shutdown
 	shutdown := make(chan os.Signal, 1)
 	signal.Notify(shutdown, os.Interrupt, syscall.SIGTERM)
 
@@ -124,15 +115,12 @@ func main() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 
-		// Останавливаем HTTP
 		if err := httpServer.Shutdown(ctx); err != nil {
 			slog.Error("Ошибка при остановке HTTP сервера", "error", err)
 		}
 
-		// Останавливаем gRPC
 		grpcServer.GracefulStop()
 
-		// Закрываем внешние ресурсы
 		_ = producer.Close()
 		slog.Info("Сервис успешно остановлен")
 	}
