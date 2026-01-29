@@ -20,6 +20,7 @@ type NotificationService interface {
 	GetNotificationHistory(ctx context.Context, userID uuid.UUID, limit int32, offset int32) (notifications []models.Notification, totalCount int32, err error)
 	GetNotificationStatus(ctx context.Context, notificationID uuid.UUID) (*models.Notification, error)
 	ValidateToken(ctx context.Context, token string) (uuid.UUID, error)
+	Health(ctx context.Context) error
 }
 
 func NewHandler(notificationService NotificationService) *Handler {
@@ -113,4 +114,16 @@ func (h *Handler) GetNotificationStatus(w http.ResponseWriter, r *http.Request) 
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(notification)
+}
+func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte("OK"))
+}
+func (h *Handler) Ready(w http.ResponseWriter, r *http.Request){
+	if err := h.notificationService.Health(r.Context()); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte("Ready"))
 }

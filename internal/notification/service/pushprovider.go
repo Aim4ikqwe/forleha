@@ -5,15 +5,20 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 )
 
 type PushProvider struct {
 	serverKey string
+	logger    *slog.Logger
 }
 
-func NewPushProvider(serverKey string) *PushProvider {
-	return &PushProvider{serverKey: serverKey}
+func NewPushProvider(serverKey string, logger *slog.Logger) *PushProvider {
+	return &PushProvider{
+		serverKey: serverKey,
+		logger:    logger,
+	}
 }
 
 func (p *PushProvider) Send(ctx context.Context, to string, sub string, body string) error {
@@ -27,11 +32,13 @@ func (p *PushProvider) Send(ctx context.Context, to string, sub string, body str
 
 	jsonData, err := json.Marshal(payload)
 	if err != nil {
+		p.logger.Error("Push payload marshal failed", "error", err.Error())
 		return err
 	}
 
 	req, err := http.NewRequestWithContext(ctx, "POST", "https://fcm.googleapis.com/fcm/send", bytes.NewBuffer(jsonData))
 	if err != nil {
+		p.logger.Error("FCM request creation failed", "error", err.Error())
 		return err
 	}
 	req.Header.Set("Authorization", "key="+p.serverKey)
@@ -39,12 +46,15 @@ func (p *PushProvider) Send(ctx context.Context, to string, sub string, body str
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
+		p.logger.Error("FCM unreachable", "device", to, "error", err.Error())
 		return err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("FCM status: %d", resp.StatusCode)
+		err := fmt.Errorf("FCM status: %d", resp.StatusCode)
+		p.logger.Error("Push delivery failed", "device", to, "status", resp.StatusCode)
+		return err
 	}
 
 	return nil

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -11,12 +12,14 @@ import (
 type SmsProvider struct {
 	apiKey string
 	apiURL string
+	logger *slog.Logger
 }
 
-func NewSmsProvider(apiKey string, apiURL string) *SmsProvider {
+func NewSmsProvider(apiKey string, apiURL string, logger *slog.Logger) *SmsProvider {
 	return &SmsProvider{
 		apiKey: apiKey,
 		apiURL: apiURL,
+		logger: logger,
 	}
 }
 
@@ -28,18 +31,22 @@ func (p *SmsProvider) Send(ctx context.Context, to string, sub string, body stri
 
 	req, err := http.NewRequestWithContext(ctx, "POST", p.apiURL, strings.NewReader(data.Encode()))
 	if err != nil {
+		p.logger.Error("SMS request creation failed", "to", to, "error", err.Error())
 		return err
 	}
 	req.Header.Add("Content-Type", "application/x-www-form-urlencoded")
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
+		p.logger.Error("SMS gateway unreachable", "to", to, "error", err.Error())
 		return err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("sms status: %d", resp.StatusCode)
+		err := fmt.Errorf("sms gateway status: %d", resp.StatusCode)
+		p.logger.Error("SMS delivery failed", "to", to, "status", resp.StatusCode)
+		return err
 	}
 
 	return nil

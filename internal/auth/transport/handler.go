@@ -24,6 +24,7 @@ type AuthService interface {
 	GetUserInfoById(ctx context.Context, userId uuid.UUID) (*models.User, error)
 	RequestPasswordReset(ctx context.Context, email string) error
 	ConfirmPasswordReset(ctx context.Context, token string, newPassword string) error
+	Health(ctx context.Context) error
 }
 
 func NewHandler(authService AuthService) *Handler {
@@ -153,4 +154,16 @@ func (h *Handler) PasswordReset (w http.ResponseWriter, r *http.Request){
 	w.WriteHeader(http.StatusOK)
 
 }
+func (h *Handler) Health (w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte("OK"))
+}
+func (h *Handler) Ready( w http.ResponseWriter, r *http.Request) {
+	if err := h.authService.Health(r.Context()); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte("OK"))
 
+}

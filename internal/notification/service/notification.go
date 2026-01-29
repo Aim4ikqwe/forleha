@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"forleha/internal/notification/models"
-	
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,13 +14,15 @@ import (
 type NotificationService struct {
 	notification NotificationRepository
 	authClient   AuthClient
-	providers map[string]NotificationProvider
+	providers    map[string]NotificationProvider
+	logger       *slog.Logger
 }
 
 type NotificationRepository interface {
 	Create(ctx context.Context, notification *models.Notification) error
 	GetNotificationHistory(ctx context.Context, userID uuid.UUID, limit int32, offset int32) (notifications []models.Notification, totalCount int32, err error)
 	GetNotificationStatus(ctx context.Context, notificationID uuid.UUID) (*models.Notification, error)
+	Health(ctx context.Context) error
 }
 
 type AuthClient interface {
@@ -30,14 +32,16 @@ type AuthClient interface {
 type NotificationProvider interface {
 	Send(ctx context.Context, to string, sub string, body string) error
 }
-func NewNotificationService(notification NotificationRepository, authClient AuthClient, providers map[string]NotificationProvider) *NotificationService {
-	return &NotificationService{notification: notification, authClient: authClient, providers: providers}
+
+func NewNotificationService(notification NotificationRepository, authClient AuthClient, providers map[string]NotificationProvider, logger *slog.Logger) *NotificationService {
+	return &NotificationService{notification: notification, authClient: authClient, providers: providers, logger: logger}
 }
 
 func (n *NotificationService) SendWelcomeEmail(ctx context.Context, userID uuid.UUID, email, fullName string) error {
 	sub := "Добро пожаловать в наш сервис"
 	body := fmt.Sprintf("Привет, %s! Спасибо за регистрацию.", fullName)
 	if err := n.send(ctx, "email", email, sub, body); err != nil {
+		n.logger.Error("Welcome email send failed", "user_id", userID, "email", email, "error", err.Error())
 		return err
 	}
 	now := time.Now()
@@ -51,16 +55,22 @@ func (n *NotificationService) SendWelcomeEmail(ctx context.Context, userID uuid.
 		SentAt:    now,
 		CreatedAt: now,
 	}
-	return n.notification.Create(ctx, &notification)
+	if err := n.notification.Create(ctx, &notification); err != nil {
+		n.logger.Error("Failed to save notification to DB", "user_id", userID, "error", err.Error())
+		return err
+	}
+	return nil
 }
 
 func (n *NotificationService) SendGenericNotification(ctx context.Context, userID uuid.UUID, typee string, subject string, body string) error {
 	email, _, err := n.authClient.GetUserInfo(ctx, userID)
 	if err != nil {
+		n.logger.Error("Auth service unavailable", "user_id", userID, "error", err.Error())
 		return err
 	}
 	err = n.send(ctx, typee, email, subject, body)
 	if err != nil {
+		n.logger.Error("Notification send failed", "user_id", userID, "type", typee, "error", err.Error())
 		return err
 	}
 	now := time.Now()
@@ -74,7 +84,11 @@ func (n *NotificationService) SendGenericNotification(ctx context.Context, userI
 		SentAt:    now,
 		CreatedAt: now,
 	}
-	return n.notification.Create(ctx, &notification)
+	if err := n.notification.Create(ctx, &notification); err != nil {
+		n.logger.Error("Failed to save notification to DB", "user_id", userID, "error", err.Error())
+		return err
+	}
+	return nil
 }
 
 func (n *NotificationService) GetNotificationHistory(ctx context.Context, userID uuid.UUID, limit int32, offset int32) (notifications []models.Notification, totalCount int32, err error) {
@@ -94,6 +108,7 @@ func (n *NotificationService) SendPasswordResetEmail(ctx context.Context, userID
 	body := fmt.Sprintf("Привет, %s! Ваш токен: %s", fullName, resetToken)
 	err := n.send(ctx, "email", email, sub, body)
 	if err != nil {
+		n.logger.Error("Password reset email send failed", "user_id", userID, "email", email, "error", err.Error())
 		return err
 	}
 	now := time.Now()
@@ -107,12 +122,23 @@ func (n *NotificationService) SendPasswordResetEmail(ctx context.Context, userID
 		SentAt:    now,
 		CreatedAt: now,
 	}
-	return n.notification.Create(ctx, &notification)
+	if err := n.notification.Create(ctx, &notification); err != nil {
+		n.logger.Error("Failed to save notification to DB", "user_id", userID, "error", err.Error())
+		return err
+	}
+	return nil
 }
 func (n *NotificationService) send(ctx context.Context, typee string, to string, sub string, body string) error {
 	provider, ok := n.providers[typee]
 	if !ok {
+		n.logger.Error("Notification provider not found", "type", typee, "available_providers", len(n.providers))
 		return errors.New("provider not found")
 	}
 	return provider.Send(ctx, to, sub, body)
+}
+func (n *NotificationService) Health(ctx context.Context) error {
+	if err := n.notification.Health(ctx); err != nil {
+		return err
+	}
+	return nil
 }

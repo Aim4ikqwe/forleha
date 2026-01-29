@@ -82,3 +82,9 @@ func (r *NotificationRepository) GetNotificationStatus(ctx context.Context, noti
 	}
 	return &n, nil
 }
+func (r *NotificationRepository) Health(ctx context.Context) error {
+	if err := r.db.Ping(ctx); err != nil {
+		return err
+	}
+	return nil
+}

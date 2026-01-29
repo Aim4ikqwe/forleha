@@ -34,4 +34,10 @@ func (r *SessionRepository) DeleteRefreshToken(ctx context.Context, refreshToken
 	}
 	return nil
 }
+func (r *SessionRepository) Health(ctx context.Context) error {
+	if err := r.client.Ping(ctx).Err(); err != nil {
+		return err
+	}
+	return nil
+}
 

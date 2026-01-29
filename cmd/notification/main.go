@@ -61,11 +61,12 @@ func main() {
 			config.Notification.SmtpPort,
 			config.Notification.SmtpUser,
 			config.Notification.SmtpPass,
+			logger,
 		),
-		"push": service.NewPushProvider(config.Notification.FcmServerKey),
-		"sms":  service.NewSmsProvider(config.Notification.SmsApiKey, config.Notification.SmsApiUrl),
+		"push": service.NewPushProvider(config.Notification.FcmServerKey, logger),
+		"sms":  service.NewSmsProvider(config.Notification.SmsApiKey, config.Notification.SmsApiUrl, logger),
 	}
-	notservice := service.NewNotificationService(repo, authClient, providers)
+	notservice := service.NewNotificationService(repo, authClient, providers, logger)
 
 	// 3. gRPC сервер
 	server := grpc.NewServer()
@@ -75,7 +76,7 @@ func main() {
 	serverErrors := make(chan error, 1)
 
 	go func() {
-		lis, err := net.Listen("tcp", ":"+config.GRPCPort)
+		lis, err := net.Listen("tcp", ":"+config.NotificationGRPCPort)
 		if err != nil {
 			serverErrors <- err
 			return
@@ -102,15 +103,17 @@ func main() {
 	mux.HandleFunc("POST /api/v1/notifications/send", handler.SendNotification)
 	mux.Handle("GET /api/v1/notifications/history", handler.AuthMiddleware(http.HandlerFunc(handler.GetNotificationHistory)))
 	mux.HandleFunc("GET /api/v1/notifications/{id}", handler.GetNotificationStatus)
+	mux.HandleFunc("GET /api/v1/health", handler.Health)
+	mux.HandleFunc("GET /api/v1/ready", handler.Ready)
 
 	httpServer := &http.Server{
-		Addr:    ":" + config.HTTPPort,
+		Addr:    ":" + config.NotificationHTTPPort,
 		Handler: mux,
 	}
 
 	// Запуск HTTP сервера
 	go func() {
-		slog.Info("Запуск HTTP сервера нотификаций", "port", config.HTTPPort)
+		slog.Info("Запуск HTTP сервера нотификаций", "port", config.NotificationHTTPPort)
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			serverErrors <- err
 		}

@@ -49,3 +49,9 @@ func (r *UserRepository) UpdatePassword(ctx context.Context, id uuid.UUID, passw
 	}
 	return nil
 }
+func (r *UserRepository) Health(ctx context.Context) error {
+	if err := r.db.Ping(ctx); err != nil {
+		return err
+	}
+	return nil
+}

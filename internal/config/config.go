@@ -9,14 +9,16 @@ import (
 )
 
 type Config struct {
-	HTTPPort        string
-	GRPCPort        string
-	AuthServiceAddr string
-	Postgres        PostgresConfig
-	Redis           RedisConfig
-	Kafka           KafkaConfig
-	JWT             JWTConfig
-	Notification    NotificationConfig
+	HTTPPort             string
+	GRPCPort             string
+	NotificationHTTPPort string
+	NotificationGRPCPort string
+	AuthServiceAddr      string
+	Postgres             PostgresConfig
+	Redis                RedisConfig
+	Kafka                KafkaConfig
+	JWT                  JWTConfig
+	Notification         NotificationConfig
 }
 
 type PostgresConfig struct {
@@ -54,11 +56,12 @@ type NotificationConfig struct {
 
 func LoadConfig() (*Config, error) {
 	if err := godotenv.Load(); err != nil {
-		// Не возвращаем ошибку, так как переменные могут быть в окружении (Docker)
 	}
 
 	HTTPPort := os.Getenv("HTTP_PORT")
 	GRPCPort := os.Getenv("GRPC_PORT")
+	NotificationHTTPPort := os.Getenv("NOTIFICATION_HTTP_PORT")
+	NotificationGRPCPort := os.Getenv("NOTIFICATION_GRPC_PORT")
 	AuthServiceAddr := os.Getenv("AUTH_SERVICE_ADDR")
 
 	PostgresDSN := os.Getenv("POSTGRES_DSN")
@@ -89,9 +92,11 @@ func LoadConfig() (*Config, error) {
 	FcmServerKey := os.Getenv("FCM_SERVER_KEY")
 
 	return &Config{
-		HTTPPort:        HTTPPort,
-		GRPCPort:        GRPCPort,
-		AuthServiceAddr: AuthServiceAddr,
+		HTTPPort:             HTTPPort,
+		GRPCPort:             GRPCPort,
+		NotificationHTTPPort: NotificationHTTPPort,
+		NotificationGRPCPort: NotificationGRPCPort,
+		AuthServiceAddr:      AuthServiceAddr,
 		Postgres: PostgresConfig{
 			DSN: PostgresDSN,
 		},

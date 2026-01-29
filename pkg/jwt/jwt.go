@@ -56,15 +56,15 @@ func (s *JWTService) GenerateToken(userId uuid.UUID, expirationTime time.Duratio
 func (s *JWTService) ValidateToken(token string) (*TokenData, error) {
 	tokenParsed, err := jwt.ParseWithClaims(token, jwt.MapClaims{}, func(token *jwt.Token) (interface{}, error) {
 
-		if _, ok := token.Method.(*jwt.SigningMethodRSA); !ok { //Проверка метода подписи
+		if _, ok := token.Method.(*jwt.SigningMethodRSA); !ok { 
 			return nil, errors.New("Неверный метод подписи")
 		}
-		return s.publicKey, nil // если все ок отдаем ключ
+		return s.publicKey, nil 
 	})
 	if err != nil {
 		return nil, err
 	}
-	claims, ok := tokenParsed.Claims.(jwt.MapClaims) // приводим к типу MapClaims
+	claims, ok := tokenParsed.Claims.(jwt.MapClaims) 
 	if !ok || !tokenParsed.Valid {
 		return nil, errors.New("Невалидный токен")
 	}

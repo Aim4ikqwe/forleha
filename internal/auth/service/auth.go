@@ -8,6 +8,7 @@ import (
 	"forleha/internal/auth/models"
 	"forleha/internal/config"
 	"forleha/pkg/jwt"
+	"log/slog"
 	"time"
 
 	"net/mail"
@@ -25,9 +26,11 @@ type AuthService struct {
 	messageSender        MessageSender
 	passwordUpdater      PasswordUpdater
 	config               *config.Config
+	logger               *slog.Logger
+	userHealth           UserHealth
 }
 
-func NewAuthService(userCreator UserCreator, userGetter UserGetter, tokenManager *jwt.JWTService, refreshTokenProvider RefreshTokenProvider, refreshTokenGetter RefreshTokenGetter, messageSender MessageSender, passwordUpdater PasswordUpdater, config *config.Config) *AuthService {
+func NewAuthService(userCreator UserCreator, userGetter UserGetter, tokenManager *jwt.JWTService, refreshTokenProvider RefreshTokenProvider, refreshTokenGetter RefreshTokenGetter, messageSender MessageSender, passwordUpdater PasswordUpdater, config *config.Config, logger *slog.Logger, userHealth UserHealth) *AuthService {
 	return &AuthService{
 		userCreator:          userCreator,
 		userGetter:           userGetter,
@@ -36,12 +39,17 @@ func NewAuthService(userCreator UserCreator, userGetter UserGetter, tokenManager
 		refreshTokenGetter:   refreshTokenGetter,
 		messageSender:        messageSender,
 		config:               config,
-		passwordUpdater: passwordUpdater,
+		passwordUpdater:      passwordUpdater,
+		logger:               logger,
+		userHealth:           userHealth,
 	}
 }
 
 type UserCreator interface {
 	CreateUser(context.Context, *models.User) error
+}
+type UserHealth interface {
+	Health(ctx context.Context) error
 }
 type UserGetter interface {
 	GetUserByEmail(context.Context, string) (*models.User, error)
@@ -50,6 +58,7 @@ type UserGetter interface {
 type RefreshTokenProvider interface {
 	SaveRefreshToken(context.Context, string, uuid.UUID, time.Duration) error
 	DeleteRefreshToken(context.Context, string) error
+	Health(ctx context.Context) error
 }
 type RefreshTokenGetter interface {
 	GetUserIdByRefreshToken(context.Context, string) (uuid.UUID, error)
@@ -84,6 +93,7 @@ func (s *AuthService) Register(ctx context.Context, email string, password strin
 		UpdatedAt:    time.Now(),
 	}
 	if err := s.userCreator.CreateUser(ctx, user); err != nil {
+		s.logger.Error("User registration failed", "email", email, "error", err.Error())
 		return err
 	}
 	msg := map[string]string{
@@ -93,6 +103,7 @@ func (s *AuthService) Register(ctx context.Context, email string, password strin
 	}
 	msgBytes, _ := json.Marshal(msg)
 	if err := s.messageSender.SendMessage(s.config.Kafka.TopicRegister, msgBytes); err != nil {
+		s.logger.Error("Kafka publish failed", "topic", s.config.Kafka.TopicRegister, "user_id", user.Id.String(), "error", err.Error())
 		return fmt.Errorf("Ошибка в отправке сообщения: %w", err)
 	}
 	return nil
@@ -100,10 +111,12 @@ func (s *AuthService) Register(ctx context.Context, email string, password strin
 func (s *AuthService) Login(ctx context.Context, email string, password string) (string, string, error) {
 	user, err := s.userGetter.GetUserByEmail(ctx, email)
 	if err != nil {
+		s.logger.Warn("Login attempt failed", "email", email, "reason", "user_not_found")
 		return "", "", errors.New("Логин или пароль не совпадает")
 	}
 	ok := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password))
 	if ok != nil {
+		s.logger.Warn("Login attempt failed", "email", email, "reason", "invalid_password")
 		return "", "", errors.New("Логин или пароль не совпадает")
 	}
 	refreshToken := uuid.New()
@@ -181,9 +194,9 @@ func (s *AuthService) RequestPasswordReset(ctx context.Context, email string) er
 		return err
 	}
 	msg := map[string]string{
-		"user_id":   user.Id.String(),
-		"email":     user.Email,
-		"full_name": user.FullName,
+		"user_id":     user.Id.String(),
+		"email":       user.Email,
+		"full_name":   user.FullName,
 		"reset_token": resetToken,
 	}
 	msgBytes, _ := json.Marshal(msg)
@@ -205,6 +218,15 @@ func (s *AuthService) ConfirmPasswordReset(ctx context.Context, token string, ne
 		return err
 	}
 	if err := s.refreshTokenProvider.DeleteRefreshToken(ctx, token); err != nil {
+		return err
+	}
+	return nil
+}
+func (s *AuthService) Health(ctx context.Context) error {
+	if err := s.userHealth.Health(ctx); err != nil {
+		return err
+	}
+	if err := s.refreshTokenProvider.Health(ctx); err != nil {
 		return err
 	}
 	return nil
