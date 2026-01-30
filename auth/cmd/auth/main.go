@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	grpcserver "auth/internal/auth/grpc"
 	"auth/internal/auth/repository"
 	auth "auth/internal/auth/service"
@@ -11,6 +10,7 @@ import (
 	"auth/pkg/kafka"
 	"auth/pkg/postgres"
 	"auth/pkg/redis"
+	"context"
 	"log/slog"
 	"net"
 	"net/http"
@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/reflection"
 )
 
 func main() {
@@ -81,6 +82,7 @@ func main() {
 	grpcServer := grpc.NewServer()
 	authgRPCServer := grpcserver.NewServer(authService)
 	authgRPCServer.RegisterServer(grpcServer)
+	reflection.Register(grpcServer) // Enable Reflection
 
 	serverErrors := make(chan error, 1)
 

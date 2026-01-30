@@ -105,7 +105,7 @@ func (s *AuthService) Register(ctx context.Context, email string, password strin
 	if err := s.messageSender.SendMessage(s.config.Kafka.TopicRegister, msgBytes); err != nil {
 		s.logger.Error("Kafka publish failed", "topic", s.config.Kafka.TopicRegister, "user_id", user.Id.String(), "error", err.Error())
 		return fmt.Errorf("Ошибка в отправке сообщения: %w", err)
-	}
+	} // exactly once kafka, проработать что может что то не работать
 	return nil
 }
 func (s *AuthService) Login(ctx context.Context, email string, password string) (string, string, error) {

@@ -21,6 +21,7 @@ import (
 	"notification/pkg/postgres"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/reflection"
 )
 
 func main() {
@@ -69,6 +70,7 @@ func main() {
 	server := grpc.NewServer()
 	notifServer := grpcserver.NewServer(notservice, notservice)
 	notifServer.RegisterServer(server)
+	reflection.Register(server) // Enable Reflection
 
 	serverErrors := make(chan error, 1)
 
