@@ -25,9 +25,9 @@ func (o *OutboxRepository) Insert(ctx context.Context, tx pgx.Tx, topic string, 
 }
 func (o *OutboxRepository) GetPending(ctx context.Context, tx pgx.Tx, limit int) ([]models.Outbox, error) {
 	query := `
-		SELECT id, topic, payload, status_of, created_at 
+		SELECT id, topic, payload, status_of, created_at, retry_count
 		FROM outbox 
-		WHERE status_of = 'pending' 
+		WHERE status_of = 'pending' AND retry_count < 5
 		ORDER BY created_at 
 		LIMIT $1 
 		FOR UPDATE SKIP LOCKED`
@@ -45,6 +45,7 @@ func (o *OutboxRepository) GetPending(ctx context.Context, tx pgx.Tx, limit int)
 			&item.Payload,
 			&item.Status,
 			&item.CreatedAt,
+			&item.RetryCount,
 		)
 		if err != nil {
 			return nil, err
@@ -55,6 +56,11 @@ func (o *OutboxRepository) GetPending(ctx context.Context, tx pgx.Tx, limit int)
 }
 func (o *OutboxRepository) MarkProcessed(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 	query := "UPDATE outbox SET status_of = 'processed' WHERE id = $1"
+	_, err := tx.Exec(ctx, query, id)
+	return err
+}
+func ( o *OutboxRepository) IncrementRetryCount(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	query := "UPDATE outbox SET retry_count = retry_count + 1, status_of = CASE WHEN retry_count >= 5 THEN 'failed' ELSE 'pending' END WHERE id = $1"
 	_, err := tx.Exec(ctx, query, id)
 	return err
 }

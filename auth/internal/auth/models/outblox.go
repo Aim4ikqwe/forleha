@@ -12,4 +12,5 @@ type Outbox struct {
 	Payload   string
 	Status    string
 	CreatedAt time.Time
+	RetryCount int
 }	

@@ -24,6 +24,7 @@ func NewOutboxRelay(db *pgx.Conn, outboxRepository OutboxRepository, messageSend
 type OutboxRepository interface {
 	GetPending(ctx context.Context, tx pgx.Tx, limit int) ([]models.Outbox, error)
 	MarkProcessed(ctx context.Context, tx pgx.Tx, id uuid.UUID) error
+	IncrementRetryCount(ctx context.Context, tx pgx.Tx, id uuid.UUID) error
 }
 
 func (o *OutboxRelay) ProcessMessages(ctx context.Context) error {
@@ -38,7 +39,10 @@ func (o *OutboxRelay) ProcessMessages(ctx context.Context) error {
 	}
 	for _, outboxMessage := range outboxMessages {
 		if err := o.messageSender.SendMessage(outboxMessage.Topic, []byte(outboxMessage.Payload)); err != nil {
-			return err
+			if err := o.outboxRepository.IncrementRetryCount(ctx, tx, outboxMessage.Id); err != nil {
+				return err
+			}
+			continue
 		}
 		if err := o.outboxRepository.MarkProcessed(ctx, tx, outboxMessage.Id); err != nil {
 			return err
