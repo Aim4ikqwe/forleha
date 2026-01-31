@@ -15,9 +15,10 @@ type UserRepository struct {
 func NewUserRepository(db *pgx.Conn) *UserRepository {
 	return &UserRepository{db: db}
 }
-func (r *UserRepository) CreateUser(ctx context.Context, user *models.User) error {
+func (r *UserRepository) CreateUser(ctx context.Context, tx pgx.Tx, user *models.User) error {
+	
 	query := "INSERT INTO users (id, email, password_hash, full_name, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6)"
-	_, err := r.db.Exec(ctx, query, user.Id, user.Email, user.PasswordHash, user.FullName, user.CreatedAt, user.UpdatedAt)
+	_, err := tx.Exec(ctx, query, user.Id, user.Email, user.PasswordHash, user.FullName, user.CreatedAt, user.UpdatedAt)
 	if err != nil {
 		return err
 	}

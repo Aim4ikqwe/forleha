@@ -1,23 +1,24 @@
 package auth
 
 import (
-	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
 	"auth/internal/auth/models"
 	"auth/internal/config"
 	"auth/pkg/jwt"
+	"context"
+	"encoding/json"
+	"errors"
 	"log/slog"
 	"time"
 
 	"net/mail"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
 )
 
 type AuthService struct {
+	db TransactionManager
 	userCreator          UserCreator
 	userGetter           UserGetter
 	tokenManager         *jwt.JWTService
@@ -28,10 +29,13 @@ type AuthService struct {
 	config               *config.Config
 	logger               *slog.Logger
 	userHealth           UserHealth
+	outbox               OutboxInserter	
 }
 
-func NewAuthService(userCreator UserCreator, userGetter UserGetter, tokenManager *jwt.JWTService, refreshTokenProvider RefreshTokenProvider, refreshTokenGetter RefreshTokenGetter, messageSender MessageSender, passwordUpdater PasswordUpdater, config *config.Config, logger *slog.Logger, userHealth UserHealth) *AuthService {
+
+func NewAuthService(db TransactionManager,userCreator UserCreator, userGetter UserGetter, tokenManager *jwt.JWTService, refreshTokenProvider RefreshTokenProvider, refreshTokenGetter RefreshTokenGetter, messageSender MessageSender, passwordUpdater PasswordUpdater, config *config.Config, logger *slog.Logger, userHealth UserHealth, outbox OutboxInserter) *AuthService {
 	return &AuthService{
+		db:db,
 		userCreator:          userCreator,
 		userGetter:           userGetter,
 		tokenManager:         tokenManager,
@@ -42,11 +46,17 @@ func NewAuthService(userCreator UserCreator, userGetter UserGetter, tokenManager
 		passwordUpdater:      passwordUpdater,
 		logger:               logger,
 		userHealth:           userHealth,
+		outbox:               outbox,
 	}
 }
-
+type OutboxInserter interface {
+	Insert(ctx context.Context, tx pgx.Tx, topic string, payload string) error
+}
+type TransactionManager interface {
+	BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error)
+}
 type UserCreator interface {
-	CreateUser(context.Context, *models.User) error
+	CreateUser(ctx context.Context,tx  pgx.Tx, user *models.User) error
 }
 type UserHealth interface {
 	Health(ctx context.Context) error
@@ -92,7 +102,12 @@ func (s *AuthService) Register(ctx context.Context, email string, password strin
 		CreatedAt:    time.Now(),
 		UpdatedAt:    time.Now(),
 	}
-	if err := s.userCreator.CreateUser(ctx, user); err != nil {
+	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := s.userCreator.CreateUser(ctx, tx, user); err != nil {
 		s.logger.Error("User registration failed", "email", email, "error", err.Error())
 		return err
 	}
@@ -102,11 +117,13 @@ func (s *AuthService) Register(ctx context.Context, email string, password strin
 		"full_name": user.FullName,
 	}
 	msgBytes, _ := json.Marshal(msg)
-	if err := s.messageSender.SendMessage(s.config.Kafka.TopicRegister, msgBytes); err != nil {
-		s.logger.Error("Kafka publish failed", "topic", s.config.Kafka.TopicRegister, "user_id", user.Id.String(), "error", err.Error())
-		return fmt.Errorf("Ошибка в отправке сообщения: %w", err)
-	} // exactly once kafka, проработать что может что то не работать
-	return nil
+if err := s.outbox.Insert(ctx, tx, s.config.Kafka.TopicRegister, string(msgBytes)); err != nil {
+	return err	
+} 
+ if err := tx.Commit(ctx); err != nil {
+	return err
+}
+return nil
 }
 func (s *AuthService) Login(ctx context.Context, email string, password string) (string, string, error) {
 	user, err := s.userGetter.GetUserByEmail(ctx, email)
@@ -190,9 +207,6 @@ func (s *AuthService) RequestPasswordReset(ctx context.Context, email string) er
 		return nil
 	}
 	resetToken := uuid.New().String()
-	if err := s.refreshTokenProvider.SaveRefreshToken(ctx, resetToken, user.Id, time.Minute*15); err != nil {
-		return err
-	}
 	msg := map[string]string{
 		"user_id":     user.Id.String(),
 		"email":       user.Email,
@@ -200,8 +214,20 @@ func (s *AuthService) RequestPasswordReset(ctx context.Context, email string) er
 		"reset_token": resetToken,
 	}
 	msgBytes, _ := json.Marshal(msg)
-	if err := s.messageSender.SendMessage(s.config.Kafka.TopicPasswordReset, msgBytes); err != nil {
-		return fmt.Errorf("Ошибка в отправке сообщения: %w", err)
+		tx, err := s.db.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := s.outbox.Insert(ctx, tx, s.config.Kafka.TopicPasswordReset, string(msgBytes)); err != nil {
+		return err
+	}
+	
+	if err := s.refreshTokenProvider.SaveRefreshToken(ctx, resetToken, user.Id, time.Minute*15); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
 	}
 	return nil
 }

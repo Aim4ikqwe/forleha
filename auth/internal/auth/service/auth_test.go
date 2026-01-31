@@ -1,22 +1,31 @@
 package auth
 
 import (
-	"context"
 	"auth/internal/auth/models"
 	"auth/internal/config"
+	"context"
 	"log/slog"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 type mockAuthDeps struct{}
-
-func (m *mockAuthDeps) CreateUser(ctx context.Context, u *models.User) error { return nil }
+type mockTx struct{
+	pgx.Tx
+}
+func (m *mockTx) Commit(ctx context.Context) error   { return nil }
+func (m *mockTx) Rollback(ctx context.Context) error { return nil }
+func (m *mockAuthDeps) CreateUser(ctx context.Context,tx pgx.Tx, u *models.User) error { return nil }
 func (m *mockAuthDeps) GetUserByEmail(ctx context.Context, e string) (*models.User, error) {
 	return nil, nil
+}
+type mockDB struct{}
+func (m *mockDB) BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error) {
+	return &mockTx{}, nil 
 }
 func (m *mockAuthDeps) GetUserById(ctx context.Context, id uuid.UUID) (*models.User, error) {
 	return nil, nil
@@ -31,6 +40,7 @@ func (m *mockAuthDeps) GetUserIdByRefreshToken(ctx context.Context, t string) (u
 func (m *mockAuthDeps) SendMessage(topic string, msg []byte) error                       { return nil }
 func (m *mockAuthDeps) UpdatePassword(ctx context.Context, id uuid.UUID, h string) error { return nil }
 func (m *mockAuthDeps) Health(ctx context.Context) error                                 { return nil }
+func (m *mockAuthDeps) Insert(ctx context.Context, tx pgx.Tx, topic string, payload string) error { return nil }
 
 func TestAuthService_Register(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -38,8 +48,8 @@ func TestAuthService_Register(t *testing.T) {
 	cfg := &config.Config{
 		Kafka: config.KafkaConfig{TopicRegister: "test_topic"},
 	}
-
-	service := NewAuthService(mockDeps, mockDeps, nil, mockDeps, mockDeps, mockDeps, mockDeps, cfg, logger, mockDeps)
+	db := &mockDB{}	
+	service := NewAuthService(db, mockDeps, mockDeps, nil, mockDeps, mockDeps, mockDeps, mockDeps, cfg, logger, mockDeps, mockDeps)
 
 	tests := []struct {
 		name     string

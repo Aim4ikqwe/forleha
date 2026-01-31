@@ -24,6 +24,8 @@ import (
 )
 
 func main() {
+	mainctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
@@ -58,10 +60,15 @@ func main() {
 		slog.Error("Ошибка создания Kafka producer", "error", err)
 		os.Exit(1)
 	}
-
+	outboxRepo := repository.NewOutboxRepository(postgresClient)
 	refreshTokenRepo := repository.NewSessionRepository(redisClient)
-	authService := auth.NewAuthService(userRepo, userRepo, jwtService, refreshTokenRepo, refreshTokenRepo, producer, userRepo, config, logger, userRepo)
-
+	authService := auth.NewAuthService(postgresClient,userRepo, userRepo, jwtService, refreshTokenRepo, refreshTokenRepo, producer, userRepo, config, logger, userRepo, outboxRepo)
+	relay := auth.NewOutboxRelay(postgresClient, outboxRepo, producer, logger)
+	go func() {
+		if err := relay.Start(mainctx); err != nil {
+			slog.Error("Ошибка запуска relayer", "error", err)
+		}
+	}()
 	handler := transport.NewHandler(authService)
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/register", handler.Register)

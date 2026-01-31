@@ -1,10 +1,10 @@
 package transport
 
 import (
-	"context"
-	"encoding/json"
 	"auth/internal/auth/dto"
 	"auth/internal/auth/models"
+	"context"
+	"encoding/json"
 	"net/http"
 	"time"
 
