@@ -115,6 +115,7 @@ func (s *AuthService) Register(ctx context.Context, email string, password strin
 		"user_id":   user.Id.String(),
 		"email":     user.Email,
 		"full_name": user.FullName,
+		"event_id": uuid.New().String(),
 	}
 	msgBytes, _ := json.Marshal(msg)
 if err := s.outbox.Insert(ctx, tx, s.config.Kafka.TopicRegister, string(msgBytes)); err != nil {
@@ -212,6 +213,7 @@ func (s *AuthService) RequestPasswordReset(ctx context.Context, email string) er
 		"email":       user.Email,
 		"full_name":   user.FullName,
 		"reset_token": resetToken,
+		"event_id": uuid.New().String(),
 	}
 	msgBytes, _ := json.Marshal(msg)
 		tx, err := s.db.BeginTx(ctx, pgx.TxOptions{})

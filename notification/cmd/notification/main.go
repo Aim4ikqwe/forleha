@@ -107,6 +107,12 @@ func main() {
 		Addr:    ":" + config.HTTPPort,
 		Handler: mux,
 	}
+	relay := service.NewOutboxRelay(repo, providers)
+	go func() {
+		if err := relay.Start(ctx); err != nil {
+			slog.Error("Ошибка запуска relayer", "error", err)
+		}
+	}()
 
 	go func() {
 		slog.Info("Запуск HTTP сервера нотификаций", "port", config.HTTPPort)

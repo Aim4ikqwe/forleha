@@ -2,8 +2,8 @@ package service
 
 import (
 	"context"
-	"notification/internal/notification/models"
 	"log/slog"
+	"notification/internal/notification/models"
 	"os"
 	"testing"
 
@@ -18,6 +18,15 @@ func (m *mockNotificationRepo) GetNotificationHistory(ctx context.Context, u uui
 }
 func (m *mockNotificationRepo) GetNotificationStatus(ctx context.Context, id uuid.UUID) (*models.Notification, error) {
 	return nil, nil
+}
+func (m *mockNotificationRepo) IsEventProcessed(ctx context.Context, eventID uuid.UUID) (bool, error) {
+	return true, nil
+}
+func (m *mockNotificationRepo) EnqueueNotification(ctx context.Context, eventID uuid.UUID, userID uuid.UUID, notificationType string, recipient string, messageSubject string, body string) error {
+	return nil
+}
+func (m *mockNotificationRepo) MarkEventProcessed(ctx context.Context, eventID uuid.UUID) error {
+	return nil
 }
 func (m *mockNotificationRepo) Health(ctx context.Context) error { return nil }
 

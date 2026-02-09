@@ -1,7 +1,7 @@
 package main
 
 import (
-	"log"
+	"log/slog"
 	"notification/internal/config"
 
 	"github.com/golang-migrate/migrate/v4"
@@ -10,22 +10,23 @@ import (
 )
 
 func main() {
-	config, err := config.LoadConfig()
+	cfg, err := config.LoadConfig()
 	if err != nil {
 		panic(err)
 	}
-	m, err := migrate.New("file://migrations", config.Postgres.DSN)
+
+	m, err := migrate.New("file://migrations", cfg.Postgres.DSN)
 	if err != nil {
 		panic(err)
 	}
+
 	if err := m.Up(); err != nil {
 		if err == migrate.ErrNoChange {
-			log.Println("No changes")
+			slog.Info("No changes")
 			return
-		} else {
-			panic(err)
 		}
-	} else {
-		log.Println("Миграциии применены")
+		panic(err)
 	}
+
+	slog.Info("Migrations applied")
 }

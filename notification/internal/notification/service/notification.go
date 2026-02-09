@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"notification/internal/notification/models"
 	"log/slog"
+	"notification/internal/notification/models"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,6 +23,9 @@ type NotificationRepository interface {
 	GetNotificationHistory(ctx context.Context, userID uuid.UUID, limit int32, offset int32) (notifications []models.Notification, totalCount int32, err error)
 	GetNotificationStatus(ctx context.Context, notificationID uuid.UUID) (*models.Notification, error)
 	Health(ctx context.Context) error
+	IsEventProcessed(ctx context.Context, eventID uuid.UUID) (bool, error)
+	MarkEventProcessed(ctx context.Context, eventID uuid.UUID) error
+	EnqueueNotification(ctx context.Context, eventID uuid.UUID, userID uuid.UUID, notificationType string, recipient string, messageSubject string, body string) error
 }
 
 type AuthClient interface {
@@ -141,4 +144,14 @@ func (n *NotificationService) Health(ctx context.Context) error {
 		return err
 	}
 	return nil
+}
+func (n *NotificationService) IsEventProcessed(ctx context.Context, eventID uuid.UUID) (bool, error) {
+	return n.notification.IsEventProcessed(ctx, eventID)
+}
+
+func (n *NotificationService) MarkEventProcessed(ctx context.Context, eventID uuid.UUID) error {
+	return n.notification.MarkEventProcessed(ctx, eventID)
+}
+func (n *NotificationService) EnqueueNotification(ctx context.Context, eventID uuid.UUID, userID uuid.UUID, notificationType string, recipient string, messageSubject string, body string) error {
+	return n.notification.EnqueueNotification(ctx, eventID, userID, notificationType, recipient, messageSubject, body)
 }

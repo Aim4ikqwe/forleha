@@ -60,7 +60,7 @@ func (o *OutboxRepository) MarkProcessed(ctx context.Context, tx pgx.Tx, id uuid
 	return err
 }
 func ( o *OutboxRepository) IncrementRetryCount(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
-	query := "UPDATE outbox SET retry_count = retry_count + 1, status_of = CASE WHEN retry_count >= 5 THEN 'failed' ELSE 'pending' END WHERE id = $1"
+	query := "UPDATE outbox SET retry_count = retry_count + 1, status_of = CASE WHEN retry_count + 1 >= 5 THEN 'failed' ELSE 'pending' END WHERE id = $1"
 	_, err := tx.Exec(ctx, query, id)
 	return err
 }

@@ -3,7 +3,8 @@ CREATE TABLE IF NOT EXISTS outbox (
     topic VARCHAR(255) NOT NULL,
     payload JSONB NOT NULL,
     status_of VARCHAR(50) NOT NULL,
-    created_at TIMESTAMP DEFAULT NOW()
+    created_at TIMESTAMP DEFAULT NOW(),
     retry_count INT DEFAULT 0,
 );
 CREATE INDEX ON outbox(topic);
+ 
