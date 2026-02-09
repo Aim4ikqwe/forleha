@@ -22,11 +22,11 @@ func main() {
 
 	if err := m.Up(); err != nil {
 		if err == migrate.ErrNoChange {
-			slog.Info("No changes")
+			slog.Info("Изменений нет")
 			return
 		}
 		panic(err)
 	}
 
-	slog.Info("Migrations applied")
+	slog.Info("Миграции применены")
 }

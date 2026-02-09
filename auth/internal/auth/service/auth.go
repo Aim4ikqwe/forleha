@@ -243,6 +243,7 @@ func (s *AuthService) ConfirmPasswordReset(ctx context.Context, token string, ne
 		return err
 	}
 	if err := s.passwordUpdater.UpdatePassword(ctx, userId, string(passwordHash)); err != nil {
+	
 		return err
 	}
 	if err := s.refreshTokenProvider.DeleteRefreshToken(ctx, token); err != nil {

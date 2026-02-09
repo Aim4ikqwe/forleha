@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -70,7 +71,7 @@ func main() {
 	server := grpc.NewServer()
 	notifServer := grpcserver.NewServer(notservice, notservice)
 	notifServer.RegisterServer(server)
-	reflection.Register(server) // Enable Reflection
+	reflection.Register(server)
 
 	serverErrors := make(chan error, 1)
 
@@ -88,9 +89,26 @@ func main() {
 
 	handlerKafka := events.NewConsumerHandler(notservice)
 	go func() {
-		slog.Info("Запуск Kafka consumer", "topic", config.Kafka.TopicRegister)
-		if err := consumer.Start(ctx, []string{config.Kafka.TopicRegister, config.Kafka.TopicPasswordReset}, handlerKafka); err != nil {
-			slog.Error("Ошибка Kafka consumer", "error", err)
+		topics := []string{config.Kafka.TopicRegister, config.Kafka.TopicPasswordReset}
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			default:
+			}
+
+			slog.Info("Запуск Kafka consumer", "topics", topics)
+			err := consumer.Start(ctx, topics, handlerKafka)
+			if err == nil || errors.Is(err, context.Canceled) {
+				return
+			}
+
+			slog.Error("Kafka consumer остановился, перезапускаем через 5 секунд", "error", err)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(5 * time.Second):
+			}
 		}
 	}()
 
