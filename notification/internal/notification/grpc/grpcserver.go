@@ -15,7 +15,7 @@ type Server struct {
 	notificationService NotificationSender
 	notificationGetter  NotificationGetter
 	pb.UnimplementedNotificationServiceServer
-	authClient client.AuthClient
+	authClient *client.AuthClient
 }
 
 type NotificationSender interface {
@@ -27,8 +27,12 @@ type NotificationGetter interface {
 	GetNotificationHistory(ctx context.Context, userID uuid.UUID, limit int32, offset int32) (notifications []models.Notification, totalCount int32, err error)
 }
 
-func NewServer(notificationService NotificationSender, notificationGetter NotificationGetter) *Server {
-	return &Server{notificationService: notificationService, notificationGetter: notificationGetter}
+func NewServer(notificationService NotificationSender, notificationGetter NotificationGetter, authClient *client.AuthClient) *Server {
+	return &Server{
+		notificationService: notificationService,
+		notificationGetter:  notificationGetter,
+		authClient:          authClient,
+	}
 }
 
 func (s *Server) RegisterServer(gRPCServer *grpc.Server) {
@@ -36,6 +40,13 @@ func (s *Server) RegisterServer(gRPCServer *grpc.Server) {
 }
 
 func (s *Server) SendNotification(ctx context.Context, req *pb.SendNotificationRequest) (*pb.SendNotificationResponse, error) {
+	if s.authClient == nil {
+		return &pb.SendNotificationResponse{
+			Success:      false,
+			ErrorMessage: "auth client is not initialized",
+		}, nil
+	}
+
 	uid, err := uuid.Parse(req.GetUserId())
 	if err != nil {
 		return &pb.SendNotificationResponse{
@@ -50,7 +61,7 @@ func (s *Server) SendNotification(ctx context.Context, req *pb.SendNotificationR
 			ErrorMessage: err.Error(),
 		}, nil
 	}
-	if err := s.notificationService.SendWelcomeEmail(ctx, uid, email, fullName); err != nil { 
+	if err := s.notificationService.SendWelcomeEmail(ctx, uid, email, fullName); err != nil {
 		return &pb.SendNotificationResponse{
 			Success:      false,
 			ErrorMessage: err.Error(),

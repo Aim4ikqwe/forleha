@@ -9,10 +9,11 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
-type AuthClient struct{
-	client pb.AuthServiceClient
 
+type AuthClient struct {
+	client pb.AuthServiceClient
 }
+
 func NewAuthClient(authServiceAddr string) (*AuthClient, error) {
 	conn, err := grpc.NewClient(authServiceAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
@@ -22,8 +23,8 @@ func NewAuthClient(authServiceAddr string) (*AuthClient, error) {
 		client: pb.NewAuthServiceClient(conn),
 	}, nil
 }
-func (c *AuthClient) GetUserInfo(ctx context.Context, userId uuid.UUID )(email string, fullName string, err error) {
-	ctx, cancel := context.WithTimeout(ctx,5* time.Second)
+func (c *AuthClient) GetUserInfo(ctx context.Context, userId uuid.UUID) (email string, fullName string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	resp, err := c.client.GetUserInfo(ctx, &pb.GetUserInfoRequest{UserId: userId.String()})
 	if err != nil {
@@ -31,8 +32,8 @@ func (c *AuthClient) GetUserInfo(ctx context.Context, userId uuid.UUID )(email s
 	}
 	return resp.User.GetEmail(), resp.User.GetFullName(), nil
 }
-func (c *AuthClient) ValidateToken(ctx context.Context, token string)(uuid.UUID, error){
-	ctx, cancel := context.WithTimeout(ctx,5* time.Second)
+func (c *AuthClient) ValidateToken(ctx context.Context, token string) (uuid.UUID, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	resp, err := c.client.ValidateToken(ctx, &pb.ValidateTokenRequest{AccessToken: token})
 	if err != nil {

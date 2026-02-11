@@ -69,7 +69,7 @@ func main() {
 	notservice := service.NewNotificationService(repo, authClient, providers, logger)
 
 	server := grpc.NewServer()
-	notifServer := grpcserver.NewServer(notservice, notservice)
+	notifServer := grpcserver.NewServer(notservice, notservice, authClient)
 	notifServer.RegisterServer(server)
 	reflection.Register(server)
 

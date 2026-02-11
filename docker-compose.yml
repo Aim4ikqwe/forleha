@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # База данных
   db:
@@ -56,7 +54,7 @@ services:
     entrypoint: ["/migrate"]
     command: 
       - -path=/migrations/ 
-      - -database=postgres://postgres:postgres@db:5432/forleha?sslmode=disable 
+      - -database=postgres://postgres:postgres@db:5432/forleha?sslmode=disable&x-migrations-table=schema_migrations_auth
       - up
 
   # Миграции для Notification
@@ -70,7 +68,7 @@ services:
     entrypoint: ["/migrate"]
     command: 
       - -path=/migrations/ 
-      - -database=postgres://postgres:postgres@db:5432/forleha?sslmode=disable 
+      - -database=postgres://postgres:postgres@db:5432/forleha?sslmode=disable&x-migrations-table=schema_migrations_notification
       - up
 
   # Сервис Auth
