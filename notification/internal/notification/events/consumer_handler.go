@@ -75,6 +75,7 @@ func (h *ConsumerHandler) ConsumeClaim(session sarama.ConsumerGroupSession, clai
 		}
 
 		if err := h.sender.EnqueueNotification(context.Background(), params.EventID, params.UserID, notificationType, recipient, subject, body); err != nil {
+			
 			return err
 		}
 		if err := h.sender.MarkEventProcessed(context.Background(), params.EventID); err != nil {

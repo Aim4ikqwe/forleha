@@ -106,6 +106,7 @@ func (r *NotificationRepository) MarkEventProcessed(ctx context.Context, eventID
 }
 func (r *NotificationRepository) EnqueueNotification(ctx context.Context, eventID uuid.UUID, userID uuid.UUID, notificationType string, recipient string, messageSubject string, body string) error {
 	query := `INSERT INTO notification_outbox
+	
         (event_id, user_id, notification_type, recipient, message_subject, body, delivery_status)
         VALUES ($1, $2, $3, $4, $5, $6, 'pending')
         ON CONFLICT (event_id) DO NOTHING`
